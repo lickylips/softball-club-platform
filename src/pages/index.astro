@@ -139,9 +139,14 @@ if (db) {
             Home Pitch: {team.homeVenue} · {team.gameNight} evenings
           </div>
         </div>
-        <a href="/fixtures" class="text-xs font-bold underline shrink-0" style="color: var(--club-primary);">
-          Schedule
-        </a>
+        <div class="flex flex-col items-end gap-1 shrink-0">
+          <a href={`/teams/${team.slug}`} class="text-xs font-bold underline" style="color: var(--club-primary);">
+            Team Schedule
+          </a>
+          <a href={`/teams/${team.slug}?view=calendar`} class="text-[11px] text-neutral-500 hover:underline">
+            Calendar
+          </a>
+        </div>
       </div>
     ))}
   </div>

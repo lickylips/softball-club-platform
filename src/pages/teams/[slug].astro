@@ -1,0 +1,325 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import FixtureCalendar from '../../components/FixtureCalendar';
+import { clubConfig } from '../../lib/clubConfig';
+
+const db = Astro.locals.runtime?.env?.DB;
+const { slug } = Astro.params;
+const selectedSeason = Astro.url.searchParams.get('season') || '';
+const view = Astro.url.searchParams.get('view') === 'calendar' ? 'calendar' : 'list';
+
+let team: {
+  id: number;
+  slug: string;
+  name: string;
+  division: string;
+  home_venue: string;
+  logo_url: string;
+} | null = null;
+
+let seasons: Array<{ id: number; year: number; name: string }> = [];
+let events: Array<{
+  id: number;
+  slug: string;
+  title: string;
+  event_type: string;
+  start_time: string;
+  venue: string;
+  status: string;
+  runs_for: number | null;
+  runs_against: number | null;
+  report_slug: string | null;
+  report_title: string | null;
+}> = [];
+
+let teamLeaders: Array<{
+  display_name: string;
+  player_slug: string;
+  games_played: number;
+  ab: number;
+  h: number;
+  avg: number;
+  obp: number;
+}> = [];
+
+const teamCfg = clubConfig.teams.find((t) => t.slug === slug);
+
+if (db && slug) {
+  team = await db.prepare('SELECT * FROM teams WHERE slug = ?1').bind(slug).first();
+
+  if (team) {
+    const sRes = await db.prepare('SELECT id, year, name FROM seasons ORDER BY year DESC').all();
+    seasons = (sRes.results as typeof seasons) ?? [];
+
+    const clauses = ['e.team_id = ?'];
+    const binds: unknown[] = [team.id];
+    if (selectedSeason) {
+      clauses.push('e.season_id = ?');
+      binds.push(Number(selectedSeason));
+    }
+
+    const evRes = await db
+      .prepare(
+        `SELECT e.id, e.slug, e.title, e.event_type, e.start_time, e.venue, e.status,
+                e.runs_for, e.runs_against, mr.slug AS report_slug, mr.title AS report_title
+         FROM events e
+         LEFT JOIN match_reports mr ON mr.event_id = e.id
+         WHERE ${clauses.join(' AND ')}
+         ORDER BY e.start_time DESC`
+      )
+      .bind(...binds)
+      .all();
+    events = (evRes.results as typeof events) ?? [];
+
+    const statClauses = ['team_id = ?'];
+    const statBinds: unknown[] = [team.id];
+    if (selectedSeason) {
+      statClauses.push('season_id = ?');
+      statBinds.push(Number(selectedSeason));
+    }
+    const stRes = await db
+      .prepare(
+        `SELECT display_name, player_slug, games_played, ab, h, avg, obp
+         FROM v_player_season_stats
+         WHERE ${statClauses.join(' AND ')}
+         ORDER BY season_year DESC, obp DESC, ab DESC
+         LIMIT 10`
+      )
+      .bind(...statBinds)
+      .all();
+    teamLeaders = (stRes.results as typeof teamLeaders) ?? [];
+  }
+}
+
+if (!team) {
+  Astro.response.status = 404;
+}
+
+let wins = 0;
+let losses = 0;
+let ties = 0;
+for (const e of events) {
+  if (e.status === 'completed' && e.runs_for !== null && e.runs_against !== null) {
+    if (e.runs_for > e.runs_against) wins++;
+    else if (e.runs_for < e.runs_against) losses++;
+    else ties++;
+  }
+}
+
+const buildUrl = (nextView: 'list' | 'calendar') => {
+  const params = new URLSearchParams();
+  if (selectedSeason) params.set('season', selectedSeason);
+  if (nextView === 'calendar') params.set('view', 'calendar');
+  const qs = params.toString();
+  return `/teams/${slug}${qs ? `?${qs}` : ''}`;
+};
+---
+
+<BaseLayout title={team ? `${team.name} | ${clubConfig.club.name}` : 'Team Not Found'}>
+  {!team ? (
+    <div class="bg-white rounded-xl border border-neutral-200 p-8 text-center">
+      <h1 class="club-heading text-3xl font-bold mb-2">Team Not Found</h1>
+      <a href="/fixtures" class="underline" style="color: var(--club-primary);">
+        View All Fixtures
+      </a>
+    </div>
+  ) : (
+    <div class="space-y-6">
+      <!-- Team Header -->
+      <section
+        class="rounded-xl p-6 text-white shadow flex flex-col sm:flex-row items-center justify-between gap-6"
+        style="background: linear-gradient(135deg, var(--club-dark), var(--club-primary));"
+      >
+        <div class="flex items-center gap-4">
+          {team.logo_url && (
+            <img
+              src={team.logo_url}
+              alt={team.name}
+              class="w-16 h-16 rounded-full bg-white p-1 object-contain shrink-0"
+            />
+          )}
+          <div>
+            <div class="text-xs uppercase font-bold tracking-wider" style="color: var(--club-accent);">
+              {teamCfg?.division || team.division || clubConfig.league.name}
+            </div>
+            <h1 class="club-heading text-3xl sm:text-4xl font-extrabold">{team.name}</h1>
+            <p class="text-sm opacity-90 mt-1">
+              Home Pitch: {teamCfg?.homeVenue || team.home_venue || 'TBC'}
+              {teamCfg?.gameNight ? ` · ${teamCfg.gameNight} evenings` : ''}
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="px-4 py-2 rounded-lg text-neutral-900 font-extrabold text-sm" style="background-color: var(--club-accent);">
+            Record: {wins}W - {losses}L{ties > 0 ? ` - ${ties}T` : ''}
+          </div>
+          <a
+            href={`/api/calendar.ics?team=${team.slug}`}
+            class="px-3.5 py-2 rounded-lg border border-white/40 text-xs font-bold hover:bg-white/15"
+          >
+            Subscribe (.ics)
+          </a>
+        </div>
+      </section>
+
+      <!-- Controls: Season filter + List/Calendar toggle -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-flex rounded-lg border border-neutral-300 bg-white p-1 text-sm font-semibold">
+          <a
+            href={buildUrl('list')}
+            class={`px-3 py-1.5 rounded-md ${view === 'list' ? 'text-white' : 'text-neutral-700 hover:bg-neutral-100'}`}
+            style={view === 'list' ? 'background-color: var(--club-primary);' : ''}
+          >
+            List View
+          </a>
+          <a
+            href={buildUrl('calendar')}
+            class={`px-3 py-1.5 rounded-md ${view === 'calendar' ? 'text-white' : 'text-neutral-700 hover:bg-neutral-100'}`}
+            style={view === 'calendar' ? 'background-color: var(--club-primary);' : ''}
+          >
+            Calendar View
+          </a>
+        </div>
+
+        <form method="GET" class="flex items-center gap-2">
+          {view === 'calendar' && <input type="hidden" name="view" value="calendar" />}
+          <select
+            name="season"
+            class="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+            onchange="this.form.submit()"
+          >
+            <option value="">All Seasons</option>
+            {seasons.map((s) => (
+              <option value={String(s.id)} selected={selectedSeason === String(s.id)}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </form>
+      </div>
+
+      {/* Fixtures List or Calendar */}
+      {view === 'calendar' ? (
+        <FixtureCalendar client:load events={events} />
+      ) : (
+        <div class="bg-white rounded-xl shadow-sm border border-neutral-200 overflow-hidden">
+          {events.length === 0 ? (
+            <p class="p-6 text-sm text-neutral-500">No fixtures recorded for this season yet.</p>
+          ) : (
+            <ul class="divide-y divide-neutral-200">
+              {events.map((ev) => (
+                <li class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-neutral-50">
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2 mb-1">
+                      <span class="text-xs font-bold uppercase px-2 py-0.5 rounded bg-neutral-100 text-neutral-700">
+                        {ev.event_type}
+                      </span>
+                      {ev.report_slug && (
+                        <span
+                          class="text-[11px] font-bold uppercase px-2 py-0.5 rounded text-neutral-900"
+                          style="background-color: var(--club-tint);"
+                        >
+                          Match Report
+                        </span>
+                      )}
+                    </div>
+                    <a href={`/fixtures/${ev.slug}`} class="font-bold text-base hover:underline block">
+                      {ev.title}
+                    </a>
+                    <div class="text-xs text-neutral-500 mt-0.5">
+                      {new Date(ev.start_time).toLocaleString([], {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}{' '}
+                      · {ev.venue || 'Venue TBC'}
+                    </div>
+                    {ev.report_title && (
+                      <p class="text-xs text-neutral-600 mt-1 line-clamp-1 italic">{ev.report_title}</p>
+                    )}
+                  </div>
+
+                  <div class="flex items-center gap-3 shrink-0">
+                    {ev.status === 'completed' && ev.runs_for !== null && ev.runs_against !== null ? (
+                      <span
+                        class={`px-3 py-1.5 rounded-lg font-bold text-sm ${
+                          ev.runs_for > ev.runs_against
+                            ? 'text-white'
+                            : 'bg-red-100 text-red-900'
+                        }`}
+                        style={ev.runs_for > ev.runs_against ? 'background-color: var(--club-primary);' : ''}
+                      >
+                        {ev.runs_for} - {ev.runs_against}
+                      </span>
+                    ) : (
+                      <span class="px-3 py-1.5 rounded-lg bg-neutral-100 text-neutral-700 font-semibold text-xs uppercase">
+                        {ev.status}
+                      </span>
+                    )}
+                    <a
+                      href={`/fixtures/${ev.slug}`}
+                      class="text-sm font-semibold underline"
+                      style="color: var(--club-primary);"
+                    >
+                      {ev.report_slug ? 'Report & Box Score' : 'Details'}
+                    </a>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* Team Batting Leaders */}
+      {teamLeaders.length > 0 && (
+        <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="club-heading text-2xl font-bold" style="color: var(--club-primary);">
+              {team.name} Batting Leaders
+            </h2>
+            <a
+              href={`/stats?team=${team.id}${selectedSeason ? `&season=${selectedSeason}` : ''}`}
+              class="text-xs font-semibold underline"
+              style="color: var(--club-primary);"
+            >
+              Full Team Stats
+            </a>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead>
+                <tr class="border-b border-neutral-200 text-xs uppercase text-neutral-500">
+                  <th class="py-2">Player</th>
+                  <th class="py-2 text-right">G</th>
+                  <th class="py-2 text-right">AB</th>
+                  <th class="py-2 text-right">H</th>
+                  <th class="py-2 text-right">AVG</th>
+                  <th class="py-2 text-right">OBP</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-neutral-100">
+                {teamLeaders.map((p) => (
+                  <tr>
+                    <td class="py-2 font-medium">
+                      <a href={`/players/${p.player_slug}`} class="hover:underline">
+                        {p.display_name}
+                      </a>
+                    </td>
+                    <td class="py-2 text-right">{p.games_played}</td>
+                    <td class="py-2 text-right">{p.ab}</td>
+                    <td class="py-2 text-right">{p.h}</td>
+                    <td class="py-2 text-right font-mono font-bold">{Number(p.avg).toFixed(3)}</td>
+                    <td class="py-2 text-right font-mono font-bold" style="color: var(--club-primary);">
+                      {Number(p.obp).toFixed(3)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </div>
+  )}
+</BaseLayout>
