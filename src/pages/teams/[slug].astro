@@ -42,6 +42,17 @@ let teamLeaders: Array<{
   obp: number;
 }> = [];
 
+let squadRoster: Array<{
+  id: number;
+  slug: string;
+  display_name: string;
+  jersey_number: string;
+  preferred_positions: string;
+  photo_url: string;
+  games_played: number;
+}> = [];
+let rosterSeasonYear: number | null = null;
+
 const teamCfg = clubConfig.teams.find((t) => t.slug === slug);
 
 if (db && slug) {
@@ -88,6 +99,46 @@ if (db && slug) {
       .bind(...statBinds)
       .all();
     teamLeaders = (stRes.results as typeof teamLeaders) ?? [];
+
+    // Determine which season to display for the Squad Roster
+    let targetSeasonId: number | null = selectedSeason ? Number(selectedSeason) : null;
+    if (targetSeasonId) {
+      rosterSeasonYear = seasons.find((s) => s.id === targetSeasonId)?.year ?? null;
+    } else {
+      const latestSeasonRow = await db
+        .prepare(
+          `SELECT s.id, s.year
+           FROM seasons s
+           WHERE EXISTS (SELECT 1 FROM team_rosters tr WHERE tr.team_id = ?1 AND tr.season_id = s.id)
+              OR EXISTS (SELECT 1 FROM box_scores bs JOIN events e ON e.id = bs.event_id WHERE bs.team_id = ?1 AND e.season_id = s.id)
+           ORDER BY s.year DESC
+           LIMIT 1`
+        )
+        .bind(team.id)
+        .first<{ id: number; year: number }>();
+      if (latestSeasonRow) {
+        targetSeasonId = latestSeasonRow.id;
+        rosterSeasonYear = latestSeasonRow.year;
+      }
+    }
+
+    if (targetSeasonId) {
+      const rosterRes = await db
+        .prepare(
+          `SELECT p.id, p.slug, p.display_name, p.jersey_number, p.preferred_positions, p.photo_url,
+                  COUNT(DISTINCT bs.event_id) AS games_played
+           FROM players p
+           LEFT JOIN box_scores bs ON bs.player_id = p.id AND bs.team_id = ?1
+             AND bs.event_id IN (SELECT id FROM events WHERE season_id = ?2)
+           LEFT JOIN team_rosters tr ON tr.player_id = p.id AND tr.team_id = ?1 AND tr.season_id = ?2
+           WHERE bs.id IS NOT NULL OR tr.player_id IS NOT NULL
+           GROUP BY p.id
+           ORDER BY games_played DESC, p.display_name ASC`
+        )
+        .bind(team.id, targetSeasonId)
+        .all();
+      squadRoster = (rosterRes.results as typeof squadRoster) ?? [];
+    }
   }
 }
 
@@ -198,6 +249,59 @@ const buildUrl = (nextView: 'list' | 'calendar') => {
           </select>
         </form>
       </div>
+
+      {/* Squad Roster */}
+      {squadRoster.length > 0 && (
+        <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="club-heading text-2xl font-bold" style="color: var(--club-primary);">
+                {team.name} Squad{rosterSeasonYear ? ` (${rosterSeasonYear})` : ''}
+              </h2>
+              <p class="text-xs text-neutral-500">
+                {squadRoster.length} player{squadRoster.length === 1 ? '' : 's'} suited up in {rosterSeasonYear || 'this season'}.
+              </p>
+            </div>
+            <a href="/players" class="text-xs font-semibold underline" style="color: var(--club-primary);">
+              All Club Players
+            </a>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            {squadRoster.map((p) => (
+              <a
+                href={`/players/${p.slug}`}
+                class="rounded-xl border border-neutral-200 p-3 flex items-center gap-3 hover:bg-neutral-50 hover:border-neutral-300 transition"
+              >
+                {p.photo_url ? (
+                  <img
+                    src={p.photo_url}
+                    alt={p.display_name}
+                    class="w-11 h-11 rounded-full object-cover border border-neutral-200 shrink-0"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div
+                    class="w-11 h-11 rounded-full flex items-center justify-center font-extrabold text-white text-xs shrink-0"
+                    style="background-color: var(--club-primary);"
+                  >
+                    {p.jersey_number ? `#${p.jersey_number}` : p.display_name.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div class="min-w-0">
+                  <div class="font-bold text-sm truncate">{p.display_name}</div>
+                  <div class="text-[11px] text-neutral-500 truncate">
+                    {p.jersey_number ? `#${p.jersey_number} · ` : ''}
+                    {p.games_played > 0 ? `${p.games_played} game${p.games_played === 1 ? '' : 's'}` : 'Rostered'}
+                  </div>
+                  {p.preferred_positions && (
+                    <div class="text-[11px] text-neutral-600 truncate">{p.preferred_positions}</div>
+                  )}
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Fixtures List or Calendar */}
       {view === 'calendar' ? (

@@ -4,7 +4,7 @@ import { clubConfig } from '../../lib/clubConfig';
 
 const db = Astro.locals.runtime?.env?.DB;
 
-let players: Array<{
+interface PlayerRow {
   id: number;
   slug: string;
   display_name: string;
@@ -12,24 +12,91 @@ let players: Array<{
   preferred_positions: string;
   photo_url: string;
   is_active: number;
-}> = [];
+  latest_team_name: string | null;
+  latest_team_slug: string | null;
+  latest_season_year: number | null;
+}
+
+interface ClubTeam {
+  id: number;
+  slug: string;
+  name: string;
+  division: string;
+  logo_url: string;
+}
+
+let players: PlayerRow[] = [];
+let clubTeams: ClubTeam[] = [];
 
 if (db) {
-  const res = await db
-    .prepare(
-      'SELECT id, slug, display_name, jersey_number, preferred_positions, photo_url, is_active FROM players WHERE is_active = 1 ORDER BY display_name ASC'
-    )
-    .all();
-  players = (res.results as typeof players) ?? [];
+  const [plRes, tmRes] = await Promise.all([
+    db
+      .prepare(
+        `WITH player_seasons AS (
+           SELECT tr.player_id, s.year AS season_year, t.id AS team_id, t.name AS team_name, t.slug AS team_slug, 1000 AS weight
+           FROM team_rosters tr
+           JOIN seasons s ON s.id = tr.season_id
+           JOIN teams t ON t.id = tr.team_id
+           WHERE t.is_club_team = 1
+           UNION ALL
+           SELECT bs.player_id, s.year AS season_year, t.id AS team_id, t.name AS team_name, t.slug AS team_slug, COUNT(DISTINCT bs.event_id) AS weight
+           FROM box_scores bs
+           JOIN events e ON e.id = bs.event_id
+           JOIN seasons s ON s.id = e.season_id
+           JOIN teams t ON t.id = bs.team_id
+           WHERE t.is_club_team = 1
+           GROUP BY bs.player_id, s.year, t.id
+         ),
+         ranked AS (
+           SELECT player_id, season_year, team_name, team_slug,
+                  ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY season_year DESC, weight DESC, team_name ASC) AS rn
+           FROM player_seasons
+         )
+         SELECT p.id, p.slug, p.display_name, p.jersey_number, p.preferred_positions, p.photo_url, p.is_active,
+                r.team_name AS latest_team_name, r.team_slug AS latest_team_slug, r.season_year AS latest_season_year
+         FROM players p
+         LEFT JOIN ranked r ON r.player_id = p.id AND r.rn = 1
+         WHERE p.is_active = 1
+         ORDER BY p.display_name ASC`
+      )
+      .all(),
+    db
+      .prepare('SELECT id, slug, name, division, logo_url FROM teams WHERE is_club_team = 1 ORDER BY name ASC')
+      .all(),
+  ]);
+  players = (plRes.results as PlayerRow[]) ?? [];
+  clubTeams = (tmRes.results as ClubTeam[]) ?? [];
 }
 ---
 
 <BaseLayout title={`Meet the Players | ${clubConfig.club.name}`}>
-  <div class="mb-6">
-    <h1 class="club-heading text-3xl font-bold" style="color: var(--club-primary);">
-      Meet the Players
-    </h1>
-    <p class="text-sm text-neutral-600">Active {clubConfig.club.name} squad roster.</p>
+  <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+    <div>
+      <h1 class="club-heading text-3xl font-bold" style="color: var(--club-primary);">
+        Meet the Players
+      </h1>
+      <p class="text-sm text-neutral-600">
+        Active {clubConfig.club.name} squad roster, showing each player&apos;s most recent season team.
+      </p>
+    </div>
+
+    {clubTeams.length > 0 && (
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-bold uppercase text-neutral-500">Team Pages:</span>
+        {clubTeams.map((t) => (
+          <a
+            href={`/teams/${t.slug}`}
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-neutral-200 text-xs font-bold hover:border-neutral-400 transition shadow-xs"
+            style="color: var(--club-primary);"
+          >
+            {t.logo_url && (
+              <img src={t.logo_url} alt={t.name} class="h-4 w-4 object-contain" />
+            )}
+            {t.name}
+          </a>
+        ))}
+      </div>
+    )}
   </div>
 
   {players.length === 0 ? (
@@ -64,6 +131,21 @@ if (db) {
             <div class="text-xs text-neutral-500">
               {p.jersey_number ? `#${p.jersey_number}` : 'Squad Player'}
             </div>
+            {p.latest_team_name && (
+              <div class="mt-1">
+                <span
+                  class="inline-block max-w-full truncate px-2 py-0.5 rounded text-[11px] font-bold"
+                  style={
+                    p.latest_team_name.toLowerCase().includes('gold')
+                      ? 'background-color: #fef3c7; color: #92400e;'
+                      : 'background-color: var(--club-tint); color: var(--club-dark);'
+                  }
+                >
+                  {p.latest_team_name}
+                  {p.latest_season_year ? ` · ${p.latest_season_year}` : ''}
+                </span>
+              </div>
+            )}
             {p.preferred_positions && (
               <div class="text-xs text-neutral-600 truncate mt-0.5">{p.preferred_positions}</div>
             )}
