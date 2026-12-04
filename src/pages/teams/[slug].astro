@@ -50,6 +50,9 @@ let squadRoster: Array<{
   preferred_positions: string;
   photo_url: string;
   games_played: number;
+  roster_role: string | null;
+  other_club_games: number;
+  status_tag: 'exemption' | 'visitor' | 'captain' | 'coach' | null;
 }> = [];
 let rosterSeasonYear: number | null = null;
 
@@ -126,18 +129,44 @@ if (db && slug) {
       const rosterRes = await db
         .prepare(
           `SELECT p.id, p.slug, p.display_name, p.jersey_number, p.preferred_positions, p.photo_url,
-                  COUNT(DISTINCT bs.event_id) AS games_played
+                  COUNT(DISTINCT bs.event_id) AS games_played,
+                  MAX(tr.role) AS roster_role,
+                  (SELECT COUNT(DISTINCT bs2.event_id)
+                   FROM box_scores bs2
+                   JOIN events e2 ON e2.id = bs2.event_id
+                   JOIN teams t2 ON t2.id = bs2.team_id
+                   WHERE bs2.player_id = p.id
+                     AND e2.season_id = ?2
+                     AND t2.is_club_team = 1
+                     AND bs2.team_id != ?1) AS other_club_games
            FROM players p
            LEFT JOIN box_scores bs ON bs.player_id = p.id AND bs.team_id = ?1
              AND bs.event_id IN (SELECT id FROM events WHERE season_id = ?2)
            LEFT JOIN team_rosters tr ON tr.player_id = p.id AND tr.team_id = ?1 AND tr.season_id = ?2
            WHERE bs.id IS NOT NULL OR tr.player_id IS NOT NULL
-           GROUP BY p.id
-           ORDER BY games_played DESC, p.display_name ASC`
+           GROUP BY p.id`
         )
         .bind(team.id, targetSeasonId)
         .all();
-      squadRoster = (rosterRes.results as typeof squadRoster) ?? [];
+
+      const rawRoster = (rosterRes.results as Array<Omit<(typeof squadRoster)[number], 'status_tag'>>) ?? [];
+      squadRoster = rawRoster
+        .map((p) => {
+          let status_tag: 'exemption' | 'visitor' | 'captain' | 'coach' | null = null;
+          if (p.roster_role === 'exemption') status_tag = 'exemption';
+          else if (p.roster_role === 'visitor') status_tag = 'visitor';
+          else if (p.roster_role === 'captain') status_tag = 'captain';
+          else if (p.roster_role === 'coach') status_tag = 'coach';
+          else if (!p.roster_role && p.other_club_games > p.games_played) status_tag = 'exemption';
+          return { ...p, status_tag };
+        })
+        .sort((a, b) => {
+          const aGuest = a.status_tag === 'exemption' || a.status_tag === 'visitor' ? 1 : 0;
+          const bGuest = b.status_tag === 'exemption' || b.status_tag === 'visitor' ? 1 : 0;
+          if (aGuest !== bGuest) return aGuest - bGuest;
+          if (b.games_played !== a.games_played) return b.games_played - a.games_played;
+          return a.display_name.localeCompare(b.display_name);
+        });
     }
   }
 }
@@ -251,57 +280,96 @@ const buildUrl = (nextView: 'list' | 'calendar') => {
       </div>
 
       {/* Squad Roster */}
-      {squadRoster.length > 0 && (
-        <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div>
-              <h2 class="club-heading text-2xl font-bold" style="color: var(--club-primary);">
-                {team.name} Squad{rosterSeasonYear ? ` (${rosterSeasonYear})` : ''}
-              </h2>
-              <p class="text-xs text-neutral-500">
-                {squadRoster.length} player{squadRoster.length === 1 ? '' : 's'} suited up in {rosterSeasonYear || 'this season'}.
-              </p>
-            </div>
-            <a href="/players" class="text-xs font-semibold underline" style="color: var(--club-primary);">
-              All Club Players
-            </a>
-          </div>
-          <div class="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-            {squadRoster.map((p) => (
-              <a
-                href={`/players/${p.slug}`}
-                class="rounded-xl border border-neutral-200 p-3 flex items-center gap-3 hover:bg-neutral-50 hover:border-neutral-300 transition"
-              >
-                {p.photo_url ? (
-                  <img
-                    src={p.photo_url}
-                    alt={p.display_name}
-                    class="w-11 h-11 rounded-full object-cover border border-neutral-200 shrink-0"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div
-                    class="w-11 h-11 rounded-full flex items-center justify-center font-extrabold text-white text-xs shrink-0"
-                    style="background-color: var(--club-primary);"
-                  >
-                    {p.jersey_number ? `#${p.jersey_number}` : p.display_name.slice(0, 2).toUpperCase()}
-                  </div>
-                )}
-                <div class="min-w-0">
-                  <div class="font-bold text-sm truncate">{p.display_name}</div>
-                  <div class="text-[11px] text-neutral-500 truncate">
-                    {p.jersey_number ? `#${p.jersey_number} · ` : ''}
-                    {p.games_played > 0 ? `${p.games_played} game${p.games_played === 1 ? '' : 's'}` : 'Rostered'}
-                  </div>
-                  {p.preferred_positions && (
-                    <div class="text-[11px] text-neutral-600 truncate">{p.preferred_positions}</div>
-                  )}
-                </div>
+      {squadRoster.length > 0 && (() => {
+        const guestCount = squadRoster.filter(
+          (p) => p.status_tag === 'exemption' || p.status_tag === 'visitor'
+        ).length;
+        return (
+          <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h2 class="club-heading text-2xl font-bold" style="color: var(--club-primary);">
+                  {team.name} Squad{rosterSeasonYear ? ` (${rosterSeasonYear})` : ''}
+                </h2>
+                <p class="text-xs text-neutral-500">
+                  {squadRoster.length} player{squadRoster.length === 1 ? '' : 's'} suited up in {rosterSeasonYear || 'this season'}
+                  {guestCount > 0 ? ` (including ${guestCount} exemption / visitor${guestCount === 1 ? '' : 's'})` : ''}.
+                </p>
+              </div>
+              <a href="/players" class="text-xs font-semibold underline" style="color: var(--club-primary);">
+                All Club Players
               </a>
-            ))}
-          </div>
-        </section>
-      )}
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+              {squadRoster.map((p) => {
+                const isExemption = p.status_tag === 'exemption';
+                const isVisitor = p.status_tag === 'visitor';
+                const cardClass = isExemption
+                  ? 'rounded-xl border border-dashed border-amber-400 bg-amber-50/60 p-3 flex items-center gap-3 hover:bg-amber-50 transition'
+                  : isVisitor
+                    ? 'rounded-xl border border-dashed border-sky-400 bg-sky-50/60 p-3 flex items-center gap-3 hover:bg-sky-50 transition'
+                    : 'rounded-xl border border-neutral-200 p-3 flex items-center gap-3 hover:bg-neutral-50 hover:border-neutral-300 transition';
+
+                return (
+                  <a href={`/players/${p.slug}`} class={cardClass}>
+                    {p.photo_url ? (
+                      <img
+                        src={p.photo_url}
+                        alt={p.display_name}
+                        class="w-11 h-11 rounded-full object-cover border border-neutral-200 shrink-0"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div
+                        class="w-11 h-11 rounded-full flex items-center justify-center font-extrabold text-white text-xs shrink-0"
+                        style={
+                          isExemption
+                            ? 'background-color: #b45309;'
+                            : isVisitor
+                              ? 'background-color: #0369a1;'
+                              : 'background-color: var(--club-primary);'
+                        }
+                      >
+                        {p.jersey_number ? `#${p.jersey_number}` : p.display_name.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-bold text-sm truncate">{p.display_name}</span>
+                        {isExemption && (
+                          <span class="px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 text-[10px] font-extrabold uppercase tracking-wide">
+                            Exemption
+                          </span>
+                        )}
+                        {isVisitor && (
+                          <span class="px-1.5 py-0.5 rounded bg-sky-200 text-sky-950 text-[10px] font-extrabold uppercase tracking-wide">
+                            Visitor
+                          </span>
+                        )}
+                        {p.status_tag === 'captain' && (
+                          <span
+                            class="px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wide"
+                            style="background-color: var(--club-tint); color: var(--club-dark);"
+                          >
+                            Captain
+                          </span>
+                        )}
+                      </div>
+                      <div class="text-[11px] text-neutral-500 truncate">
+                        {p.jersey_number ? `#${p.jersey_number} · ` : ''}
+                        {p.games_played > 0 ? `${p.games_played} game${p.games_played === 1 ? '' : 's'}` : 'Rostered'}
+                      </div>
+                      {p.preferred_positions && (
+                        <div class="text-[11px] text-neutral-600 truncate">{p.preferred_positions}</div>
+                      )}
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Fixtures List or Calendar */}
       {view === 'calendar' ? (

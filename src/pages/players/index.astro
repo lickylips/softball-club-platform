@@ -33,7 +33,8 @@ if (db) {
     db
       .prepare(
         `WITH player_seasons AS (
-           SELECT tr.player_id, s.year AS season_year, t.id AS team_id, t.name AS team_name, t.slug AS team_slug, 1000 AS weight
+           SELECT tr.player_id, s.year AS season_year, t.id AS team_id, t.name AS team_name, t.slug AS team_slug,
+                  CASE WHEN tr.role IN ('exemption', 'visitor') THEN 0 ELSE 1000 END AS weight
            FROM team_rosters tr
            JOIN seasons s ON s.id = tr.season_id
            JOIN teams t ON t.id = tr.team_id

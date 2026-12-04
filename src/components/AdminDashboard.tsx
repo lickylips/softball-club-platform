@@ -78,6 +78,16 @@ interface AccessUser {
   created_at: string;
 }
 
+interface RosterTag {
+  season_id: number;
+  season_year: number;
+  team_id: number;
+  team_name: string;
+  player_id: number;
+  player_name: string;
+  role: 'player' | 'captain' | 'coach' | 'exemption' | 'visitor';
+}
+
 export default function AdminDashboard({
   userEmail,
   userRole = 'admin',
@@ -131,6 +141,13 @@ export default function AdminDashboard({
   const [plGender, setPlGender] = useState<'' | 'M' | 'F'>('M');
   const [plPositions, setPlPositions] = useState('');
 
+  // Roster role / exemption tags
+  const [rosterTags, setRosterTags] = useState<RosterTag[]>([]);
+  const [rtSeasonId, setRtSeasonId] = useState('');
+  const [rtTeamId, setRtTeamId] = useState('');
+  const [rtPlayerId, setRtPlayerId] = useState('');
+  const [rtRole, setRtRole] = useState<'player' | 'captain' | 'coach' | 'exemption' | 'visitor'>('exemption');
+
   // Box score editor
   const [selectedEventId, setSelectedEventId] = useState('');
   const [boxRows, setBoxRows] = useState<BoxScoreRow[]>([]);
@@ -154,8 +171,16 @@ export default function AdminDashboard({
       setReports(data.reports || []);
       const firstClubTeam = (data.teams || []).find((t: Team) => t.is_club_team === 1);
       if (firstClubTeam && !evTeamId) setEvTeamId(String(firstClubTeam.id));
+      if (firstClubTeam && !rtTeamId) setRtTeamId(String(firstClubTeam.id));
+      if ((data.seasons || []).length > 0 && !rtSeasonId) setRtSeasonId(String(data.seasons[0].id));
+      if ((data.players || []).length > 0 && !rtPlayerId) setRtPlayerId(String(data.players[0].id));
       if ((data.events || []).length > 0 && !selectedEventId) {
         setSelectedEventId(String(data.events[0].id));
+      }
+      const rtRes = await fetch('/api/admin/roster-role');
+      if (rtRes.ok) {
+        const rtData = await rtRes.json();
+        setRosterTags(rtData.rosters || []);
       }
       if (userRole === 'admin') {
         const uRes = await fetch('/api/admin/users');
@@ -329,6 +354,43 @@ export default function AdminDashboard({
       await loadAll();
     } else {
       flash('Error saving player');
+    }
+  };
+
+  const handleSaveRosterTag = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rtSeasonId || !rtTeamId || !rtPlayerId) return;
+    const res = await fetch('/api/admin/roster-role', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        season_id: Number(rtSeasonId),
+        team_id: Number(rtTeamId),
+        player_id: Number(rtPlayerId),
+        role: rtRole,
+      }),
+    });
+    if (res.ok) {
+      flash('Squad role / exemption tag saved!');
+      await loadAll();
+    } else {
+      flash('Error saving squad tag');
+    }
+  };
+
+  const handleDeleteRosterTag = async (tag: RosterTag) => {
+    const res = await fetch('/api/admin/roster-role', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        season_id: tag.season_id,
+        team_id: tag.team_id,
+        player_id: tag.player_id,
+      }),
+    });
+    if (res.ok) {
+      flash('Removed squad tag.');
+      await loadAll();
     }
   };
 
@@ -827,50 +889,131 @@ export default function AdminDashboard({
           )}
 
           {tab === 'roster' && (
-            <div className="grid gap-6 lg:grid-cols-2">
-              <form onSubmit={handleCreatePlayer} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
-                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
-                  Add Player
-                </h2>
-                <div className="grid grid-cols-2 gap-3">
-                  <input required value={plFirst} onChange={(e) => setPlFirst(e.target.value)} placeholder="First Name" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
-                  <input value={plLast} onChange={(e) => setPlLast(e.target.value)} placeholder="Last Name" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <input value={plJersey} onChange={(e) => setPlJersey(e.target.value)} placeholder="Jersey #" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
-                  <select value={plGender} onChange={(e) => setPlGender(e.target.value as '' | 'M' | 'F')} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
-                    <option value="M">Male (M)</option>
-                    <option value="F">Female (F)</option>
-                    <option value="">Unspecified</option>
-                  </select>
-                  <select value={plBallSize} onChange={(e) => setPlBallSize(e.target.value as '' | '11' | '12')} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
-                    <option value="12">12" Ball</option>
-                    <option value="11">11" Ball</option>
-                    <option value="">Unspecified</option>
-                  </select>
-                </div>
-                <input value={plPositions} onChange={(e) => setPlPositions(e.target.value)} placeholder="Preferred Positions (e.g. SS, 2B, CF)" className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
-                <button type="submit" className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2" style={{ backgroundColor: 'var(--club-primary)' }}>
-                  <Plus size={16} /> Add to Squad
-                </button>
-              </form>
+            <div className="space-y-6">
+              <div className="grid gap-6 lg:grid-cols-2">
+                <form onSubmit={handleCreatePlayer} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                  <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                    Add Player
+                  </h2>
+                  <div className="grid grid-cols-2 gap-3">
+                    <input required value={plFirst} onChange={(e) => setPlFirst(e.target.value)} placeholder="First Name" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                    <input value={plLast} onChange={(e) => setPlLast(e.target.value)} placeholder="Last Name" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    <input value={plJersey} onChange={(e) => setPlJersey(e.target.value)} placeholder="Jersey #" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                    <select value={plGender} onChange={(e) => setPlGender(e.target.value as '' | 'M' | 'F')} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                      <option value="M">Male (M)</option>
+                      <option value="F">Female (F)</option>
+                      <option value="">Unspecified</option>
+                    </select>
+                    <select value={plBallSize} onChange={(e) => setPlBallSize(e.target.value as '' | '11' | '12')} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                      <option value="12">12" Ball</option>
+                      <option value="11">11" Ball</option>
+                      <option value="">Unspecified</option>
+                    </select>
+                  </div>
+                  <input value={plPositions} onChange={(e) => setPlPositions(e.target.value)} placeholder="Preferred Positions (e.g. SS, 2B, CF)" className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                  <button type="submit" className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2" style={{ backgroundColor: 'var(--club-primary)' }}>
+                    <Plus size={16} /> Add to Squad
+                  </button>
+                </form>
 
-              <div className="bg-white rounded-xl border border-neutral-200 p-6">
-                <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
-                  Squad Roster ({players.length})
-                </h2>
-                <ul className="divide-y divide-neutral-200 max-h-96 overflow-y-auto text-sm">
-                  {players.map((p) => (
-                    <li key={p.id} className="py-2 flex justify-between">
-                      <span className="font-medium">
-                        {p.display_name} {p.jersey_number ? `#${p.jersey_number}` : ''}
-                      </span>
-                      <span className="text-xs text-neutral-500">
-                        {p.gender || '-'} · {p.ball_size ? `${p.ball_size}"` : '-'} · {p.preferred_positions || 'Any'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <div className="bg-white rounded-xl border border-neutral-200 p-6">
+                  <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
+                    Squad Roster ({players.length})
+                  </h2>
+                  <ul className="divide-y divide-neutral-200 max-h-96 overflow-y-auto text-sm">
+                    {players.map((p) => (
+                      <li key={p.id} className="py-2 flex justify-between">
+                        <span className="font-medium">
+                          {p.display_name} {p.jersey_number ? `#${p.jersey_number}` : ''}
+                        </span>
+                        <span className="text-xs text-neutral-500">
+                          {p.gender || '-'} · {p.ball_size ? `${p.ball_size}"` : '-'} · {p.preferred_positions || 'Any'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <div className="grid gap-6 lg:grid-cols-2">
+                <form onSubmit={handleSaveRosterTag} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                  <div>
+                    <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                      Squad Tags (Exemption / Visitor / Captain)
+                    </h2>
+                    <p className="text-xs text-neutral-500 mt-1">
+                      Players who played more games for another club squad in the same season are automatically tagged as Exemption. Use this form to explicitly mark Visitors, Exemptions, Captains, or Squad assignments.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <select value={rtSeasonId} onChange={(e) => setRtSeasonId(e.target.value)} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                      {seasons.map((s) => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
+                      ))}
+                    </select>
+                    <select value={rtTeamId} onChange={(e) => setRtTeamId(e.target.value)} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                      {clubTeamsList.map((t) => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <select value={rtPlayerId} onChange={(e) => setRtPlayerId(e.target.value)} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                      {players.map((p) => (
+                        <option key={p.id} value={p.id}>{p.display_name}</option>
+                      ))}
+                    </select>
+                    <select value={rtRole} onChange={(e) => setRtRole(e.target.value as RosterTag['role'])} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                      <option value="exemption">Exemption</option>
+                      <option value="visitor">Visitor</option>
+                      <option value="captain">Captain</option>
+                      <option value="player">Regular Squad Player</option>
+                      <option value="coach">Coach</option>
+                    </select>
+                  </div>
+                  <button type="submit" className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2" style={{ backgroundColor: 'var(--club-primary)' }}>
+                    <Save size={16} /> Save Squad Tag
+                  </button>
+                </form>
+
+                <div className="bg-white rounded-xl border border-neutral-200 p-6">
+                  <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
+                    Explicit Squad Tags ({rosterTags.length})
+                  </h2>
+                  {rosterTags.length === 0 ? (
+                    <p className="text-xs text-neutral-500">
+                      No manual overrides yet. Cross-squad fill-ins are still highlighted as Exemptions automatically on each team page.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-neutral-200 max-h-64 overflow-y-auto text-sm">
+                      {rosterTags.map((tag) => (
+                        <li key={`${tag.season_id}-${tag.team_id}-${tag.player_id}`} className="py-2 flex items-center justify-between gap-2">
+                          <div>
+                            <span className="font-semibold">{tag.player_name}</span>
+                            <span className="text-xs text-neutral-500 ml-2">
+                              {tag.team_name} ({tag.season_year})
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-950 text-[11px] font-bold uppercase">
+                              {tag.role}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRosterTag(tag)}
+                              className="p-1 text-neutral-400 hover:text-red-600"
+                              title="Remove tag"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </div>
             </div>
           )}
