@@ -7,5 +7,5 @@ const user = Astro.locals.user;
 ---
 
 <BaseLayout title={`Admin | ${clubConfig.club.name}`}>
-  <AdminDashboard client:load userEmail={user?.email || ''} />
+  <AdminDashboard client:load userEmail={user?.email || ''} userRole={user?.role || 'committee'} />
 </BaseLayout>

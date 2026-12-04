@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Users, ClipboardList, FileText, Plus, Save } from 'lucide-react';
+import { Calendar, Users, ClipboardList, FileText, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
 
 interface Season {
   id: number;
@@ -65,9 +65,22 @@ interface BoxScoreRow {
   p_bb: number;
 }
 
-type Tab = 'fixtures' | 'roster' | 'boxscores' | 'reports';
+type Tab = 'fixtures' | 'roster' | 'boxscores' | 'reports' | 'access';
 
-export default function AdminDashboard({ userEmail }: { userEmail: string }) {
+interface AccessUser {
+  email: string;
+  name: string;
+  role: 'admin' | 'committee' | 'captain' | 'player';
+  created_at: string;
+}
+
+export default function AdminDashboard({
+  userEmail,
+  userRole = 'admin',
+}: {
+  userEmail: string;
+  userRole?: string;
+}) {
   const [tab, setTab] = useState<Tab>('fixtures');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
@@ -77,6 +90,13 @@ export default function AdminDashboard({ userEmail }: { userEmail: string }) {
   const [players, setPlayers] = useState<Player[]>([]);
   const [events, setEvents] = useState<ClubEvent[]>([]);
   const [reports, setReports] = useState<MatchReport[]>([]);
+  const [configAdmins, setConfigAdmins] = useState<string[]>([]);
+  const [accessUsers, setAccessUsers] = useState<AccessUser[]>([]);
+
+  // Access allowlist form
+  const [accEmail, setAccEmail] = useState('');
+  const [accName, setAccName] = useState('');
+  const [accRole, setAccRole] = useState<'admin' | 'committee' | 'captain' | 'player'>('captain');
 
   // Fixture form
   const [evTitle, setEvTitle] = useState('');
@@ -121,6 +141,14 @@ export default function AdminDashboard({ userEmail }: { userEmail: string }) {
       if (firstClubTeam && !evTeamId) setEvTeamId(String(firstClubTeam.id));
       if ((data.events || []).length > 0 && !selectedEventId) {
         setSelectedEventId(String(data.events[0].id));
+      }
+      if (userRole === 'admin') {
+        const uRes = await fetch('/api/admin/users');
+        if (uRes.ok) {
+          const uData = await uRes.json();
+          setConfigAdmins(uData.configAdmins || []);
+          setAccessUsers(uData.users || []);
+        }
       }
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Load error');
@@ -274,6 +302,35 @@ export default function AdminDashboard({ userEmail }: { userEmail: string }) {
     }
   };
 
+  const handleSaveAccessUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch('/api/admin/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: accEmail, name: accName, role: accRole }),
+    });
+    if (res.ok) {
+      setAccEmail('');
+      setAccName('');
+      flash('User access saved!');
+      await loadAll();
+    } else {
+      flash('Error saving user access');
+    }
+  };
+
+  const handleRevokeAccessUser = async (email: string) => {
+    const res = await fetch('/api/admin/users', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    if (res.ok) {
+      flash(`Removed ${email} and ended their active sessions.`);
+      await loadAll();
+    }
+  };
+
   const tabClass = (t: Tab) =>
     `touch-target inline-flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition ${
       tab === t
@@ -323,6 +380,16 @@ export default function AdminDashboard({ userEmail }: { userEmail: string }) {
           >
             <FileText size={16} /> Reports
           </button>
+          {userRole === 'admin' && (
+            <button
+              type="button"
+              onClick={() => setTab('access')}
+              className={tabClass('access')}
+              style={tab === 'access' ? { backgroundColor: 'var(--club-accent)' } : undefined}
+            >
+              <ShieldCheck size={16} /> Users &amp; Access
+            </button>
+          )}
         </div>
       </div>
 
@@ -572,6 +639,101 @@ export default function AdminDashboard({ userEmail }: { userEmail: string }) {
                     </li>
                   ))}
                 </ul>
+              </div>
+            </div>
+          )}
+
+          {tab === 'access' && userRole === 'admin' && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <form onSubmit={handleSaveAccessUser} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                  Whitelist User Account
+                </h2>
+                <p className="text-xs text-neutral-600">
+                  Only whitelisted emails can sign in with Google or GitHub. Roles control what each person can access.
+                </p>
+                <input
+                  type="email"
+                  required
+                  value={accEmail}
+                  onChange={(e) => setAccEmail(e.target.value)}
+                  placeholder="Email address (e.g. captain@gmail.com)"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+                <input
+                  value={accName}
+                  onChange={(e) => setAccName(e.target.value)}
+                  placeholder="Name (optional)"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+                <select
+                  value={accRole}
+                  onChange={(e) => setAccRole(e.target.value as 'admin' | 'committee' | 'captain' | 'player')}
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm font-semibold"
+                >
+                  <option value="player">Player (RSVP &amp; Club Portal only)</option>
+                  <option value="captain">Captain (Lineup Builder, Training &amp; RSVP)</option>
+                  <option value="committee">Committee (Fixtures, Roster, Box Scores, Reports &amp; Captain)</option>
+                  <option value="admin">Admin (Full Access + Manage User Allowlist)</option>
+                </select>
+                <button
+                  type="submit"
+                  className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2"
+                  style={{ backgroundColor: 'var(--club-primary)' }}
+                >
+                  <Plus size={16} /> Add / Update Access
+                </button>
+              </form>
+
+              <div className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                  Allowed Accounts
+                </h2>
+                <div>
+                  <div className="text-xs font-bold uppercase text-neutral-500 mb-1">
+                    Bootstrap Super Admins (club.config.json)
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {configAdmins.map((em) => (
+                      <span key={em} className="px-2.5 py-1 rounded bg-emerald-100 text-emerald-950 text-xs font-bold">
+                        {em} (admin)
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-bold uppercase text-neutral-500 mb-2">
+                    Club Allowlist ({accessUsers.length})
+                  </div>
+                  {accessUsers.length === 0 ? (
+                    <p className="text-xs text-neutral-500">
+                      No additional users whitelisted yet. Add captains, committee members, or players on the left.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-neutral-200 text-sm">
+                      {accessUsers.map((u) => (
+                        <li key={u.email} className="py-2.5 flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-semibold">{u.email}</div>
+                            <div className="text-xs text-neutral-500">
+                              {u.name ? `${u.name} · ` : ''}
+                              <span className="uppercase font-bold text-neutral-700">{u.role}</span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRevokeAccessUser(u.email)}
+                            className="p-2 rounded text-red-700 hover:bg-red-50"
+                            title="Revoke access"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </div>
             </div>
           )}

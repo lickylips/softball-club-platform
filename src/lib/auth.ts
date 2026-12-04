@@ -1,8 +1,10 @@
 import { clubConfig } from './clubConfig';
 
+export type UserRole = 'admin' | 'committee' | 'captain' | 'player';
+
 export interface SessionUser {
   email: string;
-  role: 'admin' | 'captain';
+  role: UserRole;
 }
 
 export const SESSION_COOKIE_NAME = 'scp_session';
@@ -26,34 +28,45 @@ export function randomToken(bytes = 32): string {
   return toHex(arr);
 }
 
+export function canAccessAdmin(role: UserRole | undefined): boolean {
+  return role === 'admin' || role === 'committee';
+}
+
+export function canManageUsers(role: UserRole | undefined): boolean {
+  return role === 'admin';
+}
+
+export function canAccessCaptain(role: UserRole | undefined): boolean {
+  return role === 'admin' || role === 'committee' || role === 'captain';
+}
+
 export async function resolveUserRole(
   db: D1Database,
   email: string
-): Promise<'admin' | 'captain' | null> {
+): Promise<UserRole | null> {
   const normalized = email.trim().toLowerCase();
 
-  // Check D1 admin_users table first
+  // Check club.config.json bootstrap super-admins first so an admin is never locked out
+  const isConfigAdmin = clubConfig.adminAllowlistEmails
+    .map((e) => e.trim().toLowerCase())
+    .includes(normalized);
+  if (isConfigAdmin) {
+    return 'admin';
+  }
+
+  // Check D1 admin_users allowlist
   const row = await db
     .prepare('SELECT role FROM admin_users WHERE LOWER(email) = ?1')
     .bind(normalized)
-    .first<{ role: 'admin' | 'captain' }>();
+    .first<{ role: UserRole }>();
 
-  if (row?.role) {
-    return row.role;
-  }
-
-  // Fallback to club.config.json allowlist
-  const allowlisted = clubConfig.adminAllowlistEmails
-    .map((e) => e.trim().toLowerCase())
-    .includes(normalized);
-
-  return allowlisted ? 'admin' : null;
+  return row?.role ?? null;
 }
 
 export async function createSession(
   db: D1Database,
   email: string,
-  role: 'admin' | 'captain',
+  role: UserRole,
   ttlDays = 14
 ): Promise<{ token: string; expiresAt: string }> {
   const token = randomToken(32);
@@ -79,7 +92,7 @@ export async function getSessionUser(
       "SELECT email, role, expires_at FROM sessions WHERE token_hash = ?1 AND expires_at > datetime('now')"
     )
     .bind(tokenHash)
-    .first<{ email: string; role: 'admin' | 'captain'; expires_at: string }>();
+    .first<{ email: string; role: UserRole; expires_at: string }>();
 
   if (!row) return null;
   return { email: row.email, role: row.role };
