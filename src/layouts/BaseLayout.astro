@@ -17,11 +17,11 @@ const themeVars = getThemeCssVars();
 const currentPath = Astro.url.pathname;
 
 const navLinks = [
-  { href: '/fixtures', label: 'Fixtures' },
+  { href: '/fixtures', label: 'Fixtures & Reports' },
   { href: '/stats', label: 'Stats' },
   { href: '/players', label: 'Players' },
-  { href: '/reports', label: 'Reports' },
-  { href: '/what-is-softball', label: 'About' },
+  { href: '/about', label: 'About Us' },
+  { href: '/what-is-softball', label: 'What is Softball?' },
   { href: '/join-us', label: 'Join Us' },
 ];
 ---
@@ -34,7 +34,7 @@ const navLinks = [
     <meta name="description" content={description} />
     <meta name="theme-color" content={clubConfig.theme.primary} />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" type="image/svg+xml" href={clubConfig.club.logoPath} />
+    <link rel="icon" type="image/png" href={clubConfig.club.logoPath} />
     <title>{title}</title>
   </head>
   <body class="min-h-screen flex flex-col bg-neutral-50 text-neutral-900">
@@ -47,7 +47,7 @@ const navLinks = [
           <img
             src={clubConfig.club.logoPath}
             alt={clubConfig.club.name}
-            class="w-10 h-10 rounded-full bg-white p-1"
+            class="w-10 h-10 rounded-full bg-white p-0.5 object-contain"
           />
           <div>
             <div class="club-heading text-xl font-bold leading-none">
@@ -63,7 +63,7 @@ const navLinks = [
           {navLinks.map((link) => (
             <a
               href={link.href}
-              class={`hover:underline ${currentPath.startsWith(link.href) ? 'underline decoration-2' : 'opacity-90'}`}
+              class={`hover:underline ${currentPath === link.href || (link.href !== '/' && currentPath.startsWith(`${link.href}/`)) ? 'underline decoration-2' : 'opacity-90'}`}
               style={currentPath.startsWith(link.href) ? 'text-decoration-color: var(--club-accent);' : ''}
             >
               {link.label}
@@ -115,6 +115,8 @@ const navLinks = [
           <div class="text-xs opacity-80 mt-1">{clubConfig.league.name} · {clubConfig.club.contactEmail}</div>
         </div>
         <div class="flex flex-wrap items-center gap-4 text-xs">
+          <a href="/about" class="hover:underline">About Us</a>
+          <a href="/what-is-softball" class="hover:underline">What is Softball?</a>
           <a href="/child-safeguarding-statement" class="hover:underline">Safeguarding</a>
           <a href="/join-us" class="hover:underline">Join Us</a>
           <a

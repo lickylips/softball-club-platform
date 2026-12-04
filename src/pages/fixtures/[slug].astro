@@ -39,7 +39,14 @@ let boxScores: Array<{
   p_bb: number;
 }> = [];
 
-let linkedReport: { slug: string; title: string } | null = null;
+let linkedReport: {
+  slug: string;
+  title: string;
+  published_at: string;
+  body_markdown: string;
+  featured_image_url: string;
+  author: string;
+} | null = null;
 
 if (db && slug) {
   event = await db
@@ -70,7 +77,9 @@ if (db && slug) {
     boxScores = (bsRes.results as typeof boxScores) ?? [];
 
     linkedReport = await db
-      .prepare('SELECT slug, title FROM match_reports WHERE event_id = ?1 LIMIT 1')
+      .prepare(
+        'SELECT slug, title, published_at, body_markdown, featured_image_url, author FROM match_reports WHERE event_id = ?1 LIMIT 1'
+      )
       .bind(event.id)
       .first();
   }
@@ -88,7 +97,7 @@ const pitchers = boxScores.filter((b) => b.ip > 0 || b.p_k > 0);
     <div class="bg-white rounded-xl border border-neutral-200 p-8 text-center">
       <h1 class="club-heading text-3xl font-bold mb-2">Fixture Not Found</h1>
       <a href="/fixtures" class="underline" style="color: var(--club-primary);">
-        Back to Fixtures
+        Back to Fixtures &amp; Reports
       </a>
     </div>
   ) : (
@@ -110,19 +119,35 @@ const pitchers = boxScores.filter((b) => b.ip > 0 || b.p_k > 0);
         </p>
 
         {event.runs_for !== null && event.runs_against !== null && (
-          <div class="mt-4 inline-block px-4 py-2 rounded-lg font-extrabold text-xl text-neutral-900" style="background-color: var(--club-accent);">
+          <div
+            class="mt-4 inline-block px-4 py-2 rounded-lg font-extrabold text-xl text-neutral-900"
+            style="background-color: var(--club-accent);"
+          >
             Final Score: {event.runs_for} - {event.runs_against}
           </div>
         )}
-
-        {linkedReport && (
-          <div class="mt-4">
-            <a href={`/reports/${linkedReport.slug}`} class="underline text-sm font-semibold" style="color: var(--club-tint);">
-              Read Match Report: {linkedReport.title}
-            </a>
-          </div>
-        )}
       </div>
+
+      {linkedReport && (
+        <article class="bg-white rounded-xl shadow-sm border border-neutral-200 overflow-hidden">
+          {linkedReport.featured_image_url && (
+            <img
+              src={linkedReport.featured_image_url}
+              alt={linkedReport.title}
+              class="w-full max-h-96 object-cover"
+            />
+          )}
+          <div class="p-6 sm:p-8">
+            <div class="text-xs uppercase font-bold tracking-wider text-neutral-500 mb-1">
+              Match Report · {new Date(linkedReport.published_at).toLocaleDateString([], { dateStyle: 'long' })}
+            </div>
+            <h2 class="club-heading text-2xl sm:text-3xl font-bold mb-4" style="color: var(--club-primary);">
+              {linkedReport.title}
+            </h2>
+            <div set:html={renderMarkdown(linkedReport.body_markdown)} />
+          </div>
+        </article>
+      )}
 
       {boxScores.length > 0 && (
         <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
@@ -210,7 +235,7 @@ const pitchers = boxScores.filter((b) => b.ip > 0 || b.p_k > 0);
       {event.notes_markdown && (
         <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
           <h2 class="club-heading text-2xl font-bold mb-2" style="color: var(--club-primary);">
-            Notes
+            Match Notes
           </h2>
           <div set:html={renderMarkdown(event.notes_markdown)} />
         </section>

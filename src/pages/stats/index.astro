@@ -15,7 +15,6 @@ let battingRows: Array<{
   player_slug: string;
   jersey_number: string;
   games_played: number;
-  bench_starts: number;
   ab: number;
   r: number;
   h: number;
@@ -52,7 +51,7 @@ if (db) {
   const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
   const sql = `
     SELECT season_year, team_name, display_name, player_slug, jersey_number,
-           games_played, bench_starts, ab, r, h, rbi, hr, bb, k, avg, obp, ip, p_k, p_bb
+           games_played, ab, r, h, rbi, hr, bb, k, avg, obp, ip, p_k, p_bb
     FROM v_player_season_stats
     ${whereSql}
     ORDER BY season_year DESC, obp DESC, ab DESC
@@ -71,7 +70,7 @@ const pitchingRows = battingRows.filter((r) => r.ip > 0 || r.p_k > 0);
         Club Statistics
       </h1>
       <p class="text-sm text-neutral-600">
-        Automatically calculated from recorded match box scores in Cloudflare D1.
+        Season batting and pitching statistics across all club squads.
       </p>
     </div>
 
@@ -105,7 +104,7 @@ const pitchingRows = battingRows.filter((r) => r.ip > 0 || r.p_k > 0);
 
   <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6 mb-8">
     <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
-      Batting &amp; Bench Fairness
+      Batting Statistics
     </h2>
     {battingRows.length === 0 ? (
       <p class="text-sm text-neutral-500">No batting stats available for this filter.</p>
@@ -118,7 +117,6 @@ const pitchingRows = battingRows.filter((r) => r.ip > 0 || r.p_k > 0);
               <th class="py-2">Team</th>
               <th class="py-2 text-right">Season</th>
               <th class="py-2 text-right">G</th>
-              <th class="py-2 text-right">Bench</th>
               <th class="py-2 text-right">AB</th>
               <th class="py-2 text-right">R</th>
               <th class="py-2 text-right">H</th>
@@ -143,7 +141,6 @@ const pitchingRows = battingRows.filter((r) => r.ip > 0 || r.p_k > 0);
                 <td class="py-2 text-xs text-neutral-600 whitespace-nowrap">{row.team_name}</td>
                 <td class="py-2 text-right text-xs text-neutral-500">{row.season_year ?? '-'}</td>
                 <td class="py-2 text-right">{row.games_played}</td>
-                <td class="py-2 text-right">{row.bench_starts}</td>
                 <td class="py-2 text-right">{row.ab}</td>
                 <td class="py-2 text-right">{row.r}</td>
                 <td class="py-2 text-right">{row.h}</td>
@@ -165,7 +162,7 @@ const pitchingRows = battingRows.filter((r) => r.ip > 0 || r.p_k > 0);
   {pitchingRows.length > 0 && (
     <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
       <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
-        Pitching
+        Pitching Statistics
       </h2>
       <div class="overflow-x-auto">
         <table class="w-full text-sm text-left">

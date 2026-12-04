@@ -19,6 +19,17 @@ let events: Array<{
   runs_for: number | null;
   runs_against: number | null;
   team_name: string | null;
+  report_slug: string | null;
+  report_title: string | null;
+  report_summary: string | null;
+}> = [];
+
+let standaloneReports: Array<{
+  slug: string;
+  title: string;
+  published_at: string;
+  summary: string;
+  featured_image_url: string;
 }> = [];
 
 if (db) {
@@ -43,24 +54,35 @@ if (db) {
   const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
   const sql = `
     SELECT e.id, e.slug, e.title, e.event_type, e.start_time, e.venue, e.status,
-           e.runs_for, e.runs_against, t.name AS team_name
+           e.runs_for, e.runs_against, t.name AS team_name,
+           mr.slug AS report_slug, mr.title AS report_title, mr.summary AS report_summary
     FROM events e
     LEFT JOIN teams t ON t.id = e.team_id
+    LEFT JOIN match_reports mr ON mr.event_id = e.id
     ${whereSql}
     ORDER BY e.start_time DESC
   `;
   const evRes = await db.prepare(sql).bind(...binds).all();
   events = (evRes.results as typeof events) ?? [];
+
+  const newsRes = await db
+    .prepare(
+      'SELECT slug, title, published_at, summary, featured_image_url FROM match_reports WHERE event_id IS NULL ORDER BY published_at DESC'
+    )
+    .all();
+  standaloneReports = (newsRes.results as typeof standaloneReports) ?? [];
 }
 ---
 
-<BaseLayout title={`Fixtures & Results | ${clubConfig.club.name}`}>
+<BaseLayout title={`Fixtures & Match Reports | ${clubConfig.club.name}`}>
   <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
     <div>
       <h1 class="club-heading text-3xl font-bold" style="color: var(--club-primary);">
-        Fixtures &amp; Results
+        Fixtures &amp; Match Reports
       </h1>
-      <p class="text-sm text-neutral-600">All club matches, tournaments, and training sessions.</p>
+      <p class="text-sm text-neutral-600">
+        League results, box scores, and match recaps in one place.
+      </p>
     </div>
 
     <form method="GET" class="flex flex-wrap gap-2">
@@ -91,23 +113,31 @@ if (db) {
     </form>
   </div>
 
-  <div class="bg-white rounded-xl shadow-sm border border-neutral-200 overflow-hidden">
+  <div class="bg-white rounded-xl shadow-sm border border-neutral-200 overflow-hidden mb-10">
     {events.length === 0 ? (
       <p class="p-6 text-sm text-neutral-500">No fixtures match your filter.</p>
     ) : (
       <ul class="divide-y divide-neutral-200">
         {events.map((ev) => (
-          <li class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-neutral-50">
-            <div>
-              <div class="flex items-center gap-2 mb-1">
+          <li class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-neutral-50">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2 mb-1">
                 <span class="text-xs font-bold uppercase px-2 py-0.5 rounded bg-neutral-100 text-neutral-700">
                   {ev.event_type}
                 </span>
                 {ev.team_name && (
-                  <span class="text-xs text-neutral-500">{ev.team_name}</span>
+                  <span class="text-xs font-medium text-neutral-500">{ev.team_name}</span>
+                )}
+                {ev.report_slug && (
+                  <span
+                    class="text-[11px] font-bold uppercase px-2 py-0.5 rounded text-neutral-900"
+                    style="background-color: var(--club-tint);"
+                  >
+                    Match Report
+                  </span>
                 )}
               </div>
-              <a href={`/fixtures/${ev.slug}`} class="font-bold text-base hover:underline">
+              <a href={`/fixtures/${ev.slug}`} class="font-bold text-base hover:underline block">
                 {ev.title}
               </a>
               <div class="text-xs text-neutral-500 mt-0.5">
@@ -117,6 +147,11 @@ if (db) {
                 })}{' '}
                 · {ev.venue || 'Venue TBC'}
               </div>
+              {ev.report_title && (
+                <p class="text-xs text-neutral-600 mt-1.5 line-clamp-1 italic">
+                  {ev.report_title}
+                </p>
+              )}
             </div>
 
             <div class="flex items-center gap-3 shrink-0">
@@ -137,7 +172,7 @@ if (db) {
                 class="text-sm font-semibold underline"
                 style="color: var(--club-primary);"
               >
-                Details
+                {ev.report_slug ? 'Report & Box Score' : 'Details'}
               </a>
             </div>
           </li>
@@ -145,4 +180,36 @@ if (db) {
       </ul>
     )}
   </div>
+
+  {standaloneReports.length > 0 && (
+    <section id="club-news">
+      <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
+        Tournaments, Blitzes &amp; Club News
+      </h2>
+      <div class="grid gap-5 md:grid-cols-2">
+        {standaloneReports.map((rep) => (
+          <a
+            href={`/reports/${rep.slug}`}
+            class="bg-white rounded-xl shadow-sm border border-neutral-200 overflow-hidden hover:shadow-md transition flex flex-col"
+          >
+            {rep.featured_image_url && (
+              <img
+                src={rep.featured_image_url}
+                alt={rep.title}
+                class="w-full h-44 object-cover"
+                loading="lazy"
+              />
+            )}
+            <div class="p-5 flex-1">
+              <div class="text-xs text-neutral-500 mb-1">
+                {new Date(rep.published_at).toLocaleDateString([], { dateStyle: 'long' })}
+              </div>
+              <div class="font-bold text-lg mb-1">{rep.title}</div>
+              {rep.summary && <p class="text-sm text-neutral-600 line-clamp-2">{rep.summary}</p>}
+            </div>
+          </a>
+        ))}
+      </div>
+    </section>
+  )}
 </BaseLayout>

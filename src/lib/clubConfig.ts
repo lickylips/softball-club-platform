@@ -13,6 +13,8 @@ export interface ClubConfig {
     name: string;
     shortName: string;
     tagline: string;
+    intro?: string;
+    heroImage?: string;
     domain: string;
     contactEmail: string;
     logoPath: string;

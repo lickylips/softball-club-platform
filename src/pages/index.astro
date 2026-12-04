@@ -13,6 +13,8 @@ let recentEvents: Array<{
   status: string;
   runs_for: number | null;
   runs_against: number | null;
+  report_slug: string | null;
+  report_title: string | null;
 }> = [];
 
 let latestReports: Array<{
@@ -20,6 +22,8 @@ let latestReports: Array<{
   title: string;
   published_at: string;
   summary: string;
+  featured_image_url: string;
+  event_slug: string | null;
 }> = [];
 
 let topBatters: Array<{
@@ -33,81 +37,116 @@ let topBatters: Array<{
   obp: number;
 }> = [];
 
-let dbError = '';
-
 if (db) {
-  try {
-    const evRes = await db
-      .prepare(
-        'SELECT id, slug, title, start_time, venue, status, runs_for, runs_against FROM events ORDER BY start_time DESC LIMIT 6'
-      )
-      .all();
-    recentEvents = (evRes.results as typeof recentEvents) ?? [];
+  const evRes = await db
+    .prepare(
+      `SELECT e.id, e.slug, e.title, e.start_time, e.venue, e.status, e.runs_for, e.runs_against,
+              mr.slug AS report_slug, mr.title AS report_title
+       FROM events e
+       LEFT JOIN match_reports mr ON mr.event_id = e.id
+       ORDER BY e.start_time DESC
+       LIMIT 6`
+    )
+    .all();
+  recentEvents = (evRes.results as typeof recentEvents) ?? [];
 
-    const repRes = await db
-      .prepare(
-        'SELECT slug, title, published_at, summary FROM match_reports ORDER BY published_at DESC LIMIT 4'
-      )
-      .all();
-    latestReports = (repRes.results as typeof latestReports) ?? [];
+  const repRes = await db
+    .prepare(
+      `SELECT mr.slug, mr.title, mr.published_at, mr.summary, mr.featured_image_url, e.slug AS event_slug
+       FROM match_reports mr
+       LEFT JOIN events e ON e.id = mr.event_id
+       ORDER BY mr.published_at DESC
+       LIMIT 4`
+    )
+    .all();
+  latestReports = (repRes.results as typeof latestReports) ?? [];
 
-    const statsRes = await db
-      .prepare(
-        `SELECT display_name, player_slug, team_name, games_played, ab, h, avg, obp
-         FROM v_player_season_stats
-         WHERE ab >= 3
-         ORDER BY season_year DESC, obp DESC, ab DESC
-         LIMIT 8`
-      )
-      .all();
-    topBatters = (statsRes.results as typeof topBatters) ?? [];
-  } catch (err) {
-    dbError = err instanceof Error ? err.message : 'Database not migrated yet';
-  }
+  const statsRes = await db
+    .prepare(
+      `SELECT display_name, player_slug, team_name, games_played, ab, h, avg, obp
+       FROM v_player_season_stats
+       WHERE ab >= 10
+       ORDER BY season_year DESC, obp DESC, ab DESC
+       LIMIT 8`
+    )
+    .all();
+  topBatters = (statsRes.results as typeof topBatters) ?? [];
 }
 ---
 
 <BaseLayout title={clubConfig.club.name}>
-  <section
-    class="rounded-xl p-8 text-white shadow-lg mb-8"
-    style="background: linear-gradient(135deg, var(--club-dark), var(--club-primary));"
-  >
-    <p class="text-sm font-bold uppercase tracking-widest mb-2" style="color: var(--club-accent);">
-      {clubConfig.league.name}
-    </p>
-    <h1 class="club-heading text-4xl sm:text-5xl font-extrabold mb-3">
-      {clubConfig.club.name}
-    </h1>
-    <p class="text-lg opacity-90 max-w-2xl mb-6">{clubConfig.club.tagline}</p>
-    <div class="flex flex-wrap gap-3">
-      <a
-        href="/fixtures"
-        class="touch-target inline-flex items-center px-5 py-3 rounded-lg font-bold text-neutral-900"
-        style="background-color: var(--club-accent);"
-      >
-        Fixtures &amp; Results
-      </a>
-      <a
-        href="/stats"
-        class="touch-target inline-flex items-center px-5 py-3 rounded-lg font-bold border border-white/40 hover:bg-white/10"
-      >
-        Season Stats
-      </a>
-      <a
-        href="/join-us"
-        class="touch-target inline-flex items-center px-5 py-3 rounded-lg font-bold border border-white/40 hover:bg-white/10"
-      >
-        Join the Club
-      </a>
+  <!-- Hero Section with Team Photo -->
+  <section class="relative rounded-2xl overflow-hidden shadow-xl mb-8 min-h-[380px] flex items-end">
+    {clubConfig.club.heroImage ? (
+      <img
+        src={clubConfig.club.heroImage}
+        alt={clubConfig.club.name}
+        class="absolute inset-0 w-full h-full object-cover object-center"
+      />
+    ) : null}
+    <div
+      class="absolute inset-0"
+      style="background: linear-gradient(to top, rgba(6, 59, 34, 0.96) 15%, rgba(6, 59, 34, 0.72) 60%, rgba(6, 59, 34, 0.40) 100%);"
+    />
+
+    <div class="relative z-10 p-6 sm:p-10 text-white max-w-3xl">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest mb-3 text-neutral-900" style="background-color: var(--club-accent);">
+        {clubConfig.league.name}
+      </div>
+      <h1 class="club-heading text-4xl sm:text-5xl font-extrabold mb-3 leading-tight">
+        {clubConfig.club.name}
+      </h1>
+      <p class="text-base sm:text-lg text-white/95 leading-relaxed mb-6">
+        {clubConfig.club.intro || clubConfig.club.tagline}
+      </p>
+      <div class="flex flex-wrap gap-3">
+        <a
+          href="/join-us"
+          class="touch-target inline-flex items-center px-6 py-3 rounded-lg font-extrabold text-neutral-900 shadow-md hover:opacity-95"
+          style="background-color: var(--club-accent);"
+        >
+          Join Us
+        </a>
+        <a
+          href="/what-is-softball"
+          class="touch-target inline-flex items-center px-6 py-3 rounded-lg font-bold bg-white/15 backdrop-blur-sm border border-white/40 hover:bg-white/25"
+        >
+          What is Softball?
+        </a>
+        <a
+          href="/about"
+          class="touch-target inline-flex items-center px-5 py-3 rounded-lg font-semibold border border-white/30 hover:bg-white/15"
+        >
+          About the Club
+        </a>
+      </div>
     </div>
   </section>
 
-  {dbError && (
-    <div class="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-      <strong>Local D1 setup needed:</strong> Run <code>npm run setup:club</code> to migrate and seed sample data. ({dbError})
-    </div>
-  )}
+  <!-- Teams Strip -->
+  <div class="grid gap-4 sm:grid-cols-2 mb-8">
+    {clubConfig.teams.map((team) => (
+      <div
+        class="bg-white rounded-xl shadow-sm border border-neutral-200 p-5 flex items-center justify-between gap-4"
+        style="border-left: 5px solid var(--club-primary);"
+      >
+        <div>
+          <div class="club-heading text-xl font-bold" style="color: var(--club-primary);">
+            {team.name}
+          </div>
+          <div class="text-sm text-neutral-600">{team.division}</div>
+          <div class="text-xs text-neutral-500 mt-1">
+            Home Pitch: {team.homeVenue} · {team.gameNight} evenings
+          </div>
+        </div>
+        <a href="/fixtures" class="text-xs font-bold underline shrink-0" style="color: var(--club-primary);">
+          Schedule
+        </a>
+      </div>
+    ))}
+  </div>
 
+  <!-- Fixtures + Batting Leaders -->
   <div class="grid gap-6 lg:grid-cols-2 mb-8">
     <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
       <div class="flex items-center justify-between mb-4">
@@ -128,8 +167,13 @@ if (db) {
                 <a href={`/fixtures/${ev.slug}`} class="font-semibold hover:underline">
                   {ev.title}
                 </a>
-                <div class="text-xs text-neutral-500">
-                  {new Date(ev.start_time).toLocaleDateString()} · {ev.venue || 'TBC'}
+                <div class="text-xs text-neutral-500 flex flex-wrap items-center gap-2 mt-0.5">
+                  <span>{new Date(ev.start_time).toLocaleDateString()} · {ev.venue || 'TBC'}</span>
+                  {ev.report_slug && (
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase text-neutral-900" style="background-color: var(--club-tint);">
+                      Report
+                    </span>
+                  )}
                 </div>
               </div>
               <div class="text-sm font-bold shrink-0">
@@ -158,7 +202,7 @@ if (db) {
           Season Batting Leaders
         </h2>
         <a href="/stats" class="text-xs font-semibold underline" style="color: var(--club-primary);">
-          Full leaderboard
+          Full stats
         </a>
       </div>
       {topBatters.length === 0 ? (
@@ -199,32 +243,39 @@ if (db) {
     </section>
   </div>
 
+  <!-- Latest Match Reports -->
   <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
     <div class="flex items-center justify-between mb-4">
       <h2 class="club-heading text-2xl font-bold" style="color: var(--club-primary);">
-        Latest Match Reports
+        Latest Match Reports &amp; Club News
       </h2>
-      <a href="/reports" class="text-xs font-semibold underline" style="color: var(--club-primary);">
+      <a href="/fixtures#club-news" class="text-xs font-semibold underline" style="color: var(--club-primary);">
         All reports
       </a>
     </div>
-    {latestReports.length === 0 ? (
-      <p class="text-sm text-neutral-500">No match reports published yet.</p>
-    ) : (
-      <div class="grid gap-4 sm:grid-cols-2">
-        {latestReports.map((rep) => (
-          <a
-            href={`/reports/${rep.slug}`}
-            class="block rounded-lg border border-neutral-200 p-4 hover:border-neutral-400 transition"
-          >
+    <div class="grid gap-4 sm:grid-cols-2">
+      {latestReports.map((rep) => (
+        <a
+          href={rep.event_slug ? `/fixtures/${rep.event_slug}` : `/reports/${rep.slug}`}
+          class="rounded-xl border border-neutral-200 overflow-hidden hover:shadow-md transition flex flex-col"
+        >
+          {rep.featured_image_url && (
+            <img
+              src={rep.featured_image_url}
+              alt={rep.title}
+              class="w-full h-40 object-cover"
+              loading="lazy"
+            />
+          )}
+          <div class="p-4 flex-1">
             <div class="text-xs text-neutral-500 mb-1">
               {new Date(rep.published_at).toLocaleDateString()}
             </div>
             <div class="font-bold text-base mb-1">{rep.title}</div>
             {rep.summary && <p class="text-sm text-neutral-600 line-clamp-2">{rep.summary}</p>}
-          </a>
-        ))}
-      </div>
-    )}
+          </div>
+        </a>
+      ))}
+    </div>
   </section>
 </BaseLayout>
