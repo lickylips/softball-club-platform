@@ -48,5 +48,10 @@ Open `http://localhost:4321` to see the example club site powered by local Cloud
    npm run deploy
    ```
 
+## Documentation & Handover
+- **[Club Admin & Captain Guide](docs/ADMIN_GUIDE.md):** Plain-English manual for running fixtures, teams/venues/logos, exemption/visitor tags, RSVPs, matchday lineups, box scores, reports, and user roles.
+- **[Fork for Your Club Guide](docs/FORK_FOR_YOUR_CLUB.md):** Step-by-step instructions for other Softball Leinster clubs to fork this repository and deploy their own site on the Cloudflare Free Tier.
+- **[Portable AI Scorebook Skill](SKILL.md):** Drop-in AI assistant instructions for transcribing System 17 scorebook photos and publishing box scores and match reports.
+
 ## License
 MIT License. Built by the Navan Dragons Softball Club for the wider Softball Leinster community.
