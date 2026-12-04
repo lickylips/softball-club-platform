@@ -11,6 +11,8 @@ let event: {
   slug: string;
   title: string;
   event_type: string;
+  team_id: number | null;
+  opponent_team_id: number | null;
   venue: string;
   start_time: string;
   status: string;
@@ -48,6 +50,18 @@ let linkedReport: {
   author: string;
 } | null = null;
 
+let headToHead: Array<{
+  id: number;
+  slug: string;
+  title: string;
+  start_time: string;
+  venue: string;
+  status: string;
+  runs_for: number | null;
+  runs_against: number | null;
+  report_slug: string | null;
+}> = [];
+
 if (db && slug) {
   event = await db
     .prepare(
@@ -82,6 +96,22 @@ if (db && slug) {
       )
       .bind(event.id)
       .first();
+
+    if (event.team_id && event.opponent_team_id) {
+      const h2hRes = await db
+        .prepare(
+          `SELECT e.id, e.slug, e.title, e.start_time, e.venue, e.status, e.runs_for, e.runs_against,
+                  mr.slug AS report_slug
+           FROM events e
+           LEFT JOIN match_reports mr ON mr.event_id = e.id
+           WHERE (e.team_id = ?1 AND e.opponent_team_id = ?2)
+              OR (e.team_id = ?2 AND e.opponent_team_id = ?1)
+           ORDER BY e.start_time DESC`
+        )
+        .bind(event.team_id, event.opponent_team_id)
+        .all();
+      headToHead = (h2hRes.results as typeof headToHead) ?? [];
+    }
   }
 }
 
@@ -90,6 +120,22 @@ if (!event) {
 }
 
 const pitchers = boxScores.filter((b) => b.ip > 0 || b.p_k > 0);
+
+// Compute Head-to-Head W-L-T record
+let h2hWins = 0;
+let h2hLosses = 0;
+let h2hTies = 0;
+let h2hRunsFor = 0;
+let h2hRunsAgainst = 0;
+for (const g of headToHead) {
+  if (g.runs_for !== null && g.runs_against !== null) {
+    h2hRunsFor += g.runs_for;
+    h2hRunsAgainst += g.runs_against;
+    if (g.runs_for > g.runs_against) h2hWins++;
+    else if (g.runs_for < g.runs_against) h2hLosses++;
+    else h2hTies++;
+  }
+}
 ---
 
 <BaseLayout title={event ? `${event.title} | ${clubConfig.club.name}` : `Fixture Not Found`}>
@@ -229,6 +275,102 @@ const pitchers = boxScores.filter((b) => b.ip > 0 || b.p_k > 0);
               </tbody>
             </table>
           </div>
+        </section>
+      )}
+
+      {headToHead.length > 1 && (
+        <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="club-heading text-2xl font-bold" style="color: var(--club-primary);">
+                Head-to-Head History
+              </h2>
+              <p class="text-xs text-neutral-500">
+                All meetings between {event.team_name} and {event.opponent_name}
+              </p>
+            </div>
+            <div class="flex items-center gap-2 text-xs font-bold">
+              <span class="px-3 py-1.5 rounded-lg text-white" style="background-color: var(--club-primary);">
+                Record: {h2hWins}W - {h2hLosses}L{h2hTies > 0 ? ` - ${h2hTies}T` : ''}
+              </span>
+              <span class="px-3 py-1.5 rounded-lg bg-neutral-100 text-neutral-700">
+                Runs: {h2hRunsFor} - {h2hRunsAgainst}
+              </span>
+            </div>
+          </div>
+
+          <ul class="divide-y divide-neutral-200 text-sm">
+            {headToHead.map((g) => {
+              const isCurrent = g.id === event.id;
+              const outcome =
+                g.runs_for !== null && g.runs_against !== null
+                  ? g.runs_for > g.runs_against
+                    ? 'W'
+                    : g.runs_for < g.runs_against
+                      ? 'L'
+                      : 'T'
+                  : null;
+              return (
+                <li
+                  class={`py-3 px-2 -mx-2 rounded-lg flex items-center justify-between gap-3 ${
+                    isCurrent ? 'bg-amber-50/70' : 'hover:bg-neutral-50'
+                  }`}
+                >
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      {isCurrent ? (
+                        <span class="font-bold text-neutral-900">{g.title}</span>
+                      ) : (
+                        <a href={`/fixtures/${g.slug}`} class="font-semibold hover:underline">
+                          {g.title}
+                        </a>
+                      )}
+                      {isCurrent && (
+                        <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-neutral-900 text-white">
+                          Viewing
+                        </span>
+                      )}
+                      {g.report_slug && !isCurrent && (
+                        <span
+                          class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded text-neutral-900"
+                          style="background-color: var(--club-tint);"
+                        >
+                          Report
+                        </span>
+                      )}
+                    </div>
+                    <div class="text-xs text-neutral-500 mt-0.5">
+                      {new Date(g.start_time).toLocaleDateString([], { dateStyle: 'medium' })} ·{' '}
+                      {g.venue || 'Venue TBC'}
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-2 shrink-0">
+                    {outcome && (
+                      <span
+                        class={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-extrabold ${
+                          outcome === 'W'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : outcome === 'L'
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-neutral-200 text-neutral-700'
+                        }`}
+                      >
+                        {outcome}
+                      </span>
+                    )}
+                    {g.runs_for !== null && g.runs_against !== null ? (
+                      <span class="font-mono font-bold text-sm">
+                        {g.runs_for} - {g.runs_against}
+                      </span>
+                    ) : (
+                      <span class="text-xs uppercase text-neutral-500">{g.status}</span>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
 
