@@ -21,6 +21,8 @@ let event: {
   notes_markdown: string;
   team_name: string | null;
   opponent_name: string | null;
+  team_logo_url: string | null;
+  opponent_logo_url: string | null;
 } | null = null;
 
 let boxScores: Array<{
@@ -65,7 +67,8 @@ let headToHead: Array<{
 if (db && slug) {
   event = await db
     .prepare(
-      `SELECT e.*, t.name AS team_name, opp.name AS opponent_name
+      `SELECT e.*, t.name AS team_name, opp.name AS opponent_name,
+              t.logo_url AS team_logo_url, opp.logo_url AS opponent_logo_url
        FROM events e
        LEFT JOIN teams t ON t.id = e.team_id
        LEFT JOIN teams opp ON opp.id = e.opponent_team_id
@@ -155,6 +158,27 @@ for (const g of headToHead) {
         <div class="text-xs uppercase font-bold tracking-wider mb-1" style="color: var(--club-accent);">
           {event.event_type} · {event.status}
         </div>
+        {(event.team_logo_url || event.opponent_logo_url) && (
+          <div class="flex items-center gap-3 my-3">
+            {event.team_logo_url && (
+              <img
+                src={event.team_logo_url}
+                alt={event.team_name || 'Club team'}
+                class="h-14 w-14 rounded-xl bg-white/95 object-contain p-1.5 shadow"
+              />
+            )}
+            {event.team_logo_url && event.opponent_logo_url && (
+              <span class="text-xs font-extrabold uppercase tracking-widest opacity-80">vs</span>
+            )}
+            {event.opponent_logo_url && (
+              <img
+                src={event.opponent_logo_url}
+                alt={event.opponent_name || 'Opponent'}
+                class="h-14 w-14 rounded-xl bg-white/95 object-contain p-1.5 shadow"
+              />
+            )}
+          </div>
+        )}
         <h1 class="club-heading text-3xl sm:text-4xl font-extrabold mb-2">{event.title}</h1>
         <p class="text-sm opacity-90">
           {new Date(event.start_time).toLocaleString([], {

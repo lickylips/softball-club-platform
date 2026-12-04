@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Users, ClipboardList, FileText, Plus, Save, ShieldCheck, Trash2, MapPin, Pencil } from 'lucide-react';
+import { Calendar, Users, ClipboardList, FileText, Plus, Save, ShieldCheck, Trash2, MapPin, Pencil, Upload } from 'lucide-react';
 
 interface Season {
   id: number;
@@ -13,6 +13,7 @@ interface Team {
   abbreviation?: string;
   division?: string;
   home_venue?: string;
+  logo_url?: string;
   is_club_team: number;
 }
 
@@ -118,7 +119,9 @@ export default function AdminDashboard({
   const [tmName, setTmName] = useState('');
   const [tmDiv, setTmDiv] = useState('');
   const [tmVenue, setTmVenue] = useState('');
+  const [tmLogoUrl, setTmLogoUrl] = useState('');
   const [tmIsClub, setTmIsClub] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
 
   // Player form
   const [plFirst, setPlFirst] = useState('');
@@ -241,6 +244,30 @@ export default function AdminDashboard({
     }
   };
 
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingLogo(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('folder', 'teams');
+      const res = await fetch('/api/admin/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (res.ok && data.url) {
+        setTmLogoUrl(data.url);
+        flash('Logo uploaded! Click Update Team / Add Team to save.');
+      } else {
+        flash(data.error || 'Error uploading logo');
+      }
+    } catch {
+      flash('Error uploading logo');
+    } finally {
+      setUploadingLogo(false);
+      e.target.value = '';
+    }
+  };
+
   const handleSaveTeam = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch('/api/admin/teams', {
@@ -251,6 +278,7 @@ export default function AdminDashboard({
         name: tmName,
         division: tmDiv,
         home_venue: tmVenue,
+        logo_url: tmLogoUrl,
         is_club_team: tmIsClub ? 1 : 0,
       }),
     });
@@ -259,8 +287,9 @@ export default function AdminDashboard({
       setTmName('');
       setTmDiv('');
       setTmVenue('');
+      setTmLogoUrl('');
       setTmIsClub(false);
-      flash('Team & home venue saved!');
+      flash('Team, venue & logo saved!');
       await loadAll();
     } else {
       flash('Error saving team');
@@ -272,6 +301,7 @@ export default function AdminDashboard({
     setTmName(t.name);
     setTmDiv(t.division || '');
     setTmVenue(t.home_venue || '');
+    setTmLogoUrl(t.logo_url || '');
     setTmIsClub(t.is_club_team === 1);
   };
 
@@ -653,6 +683,43 @@ export default function AdminDashboard({
                   placeholder="Default Home Venue (e.g. Tymon Park)"
                   className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
                 />
+
+                <div className="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase text-neutral-500">Team Logo</span>
+                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-neutral-300 text-xs font-semibold text-neutral-700 hover:bg-neutral-100">
+                      <Upload size={13} />
+                      {uploadingLogo ? 'Uploading...' : 'Upload Image'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleLogoUpload}
+                        disabled={uploadingLogo}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {tmLogoUrl ? (
+                      <img
+                        src={tmLogoUrl}
+                        alt={tmName || 'Team logo preview'}
+                        className="h-12 w-12 rounded-lg border border-neutral-200 bg-white object-contain p-1 shrink-0"
+                      />
+                    ) : (
+                      <div className="h-12 w-12 rounded-lg border border-dashed border-neutral-300 bg-white flex items-center justify-center text-[10px] text-neutral-400 shrink-0">
+                        No logo
+                      </div>
+                    )}
+                    <input
+                      value={tmLogoUrl}
+                      onChange={(e) => setTmLogoUrl(e.target.value)}
+                      placeholder="/media/teams/... or https://..."
+                      className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                </div>
+
                 <label className="flex items-center gap-2 text-xs font-semibold text-neutral-700">
                   <input
                     type="checkbox"
@@ -677,6 +744,7 @@ export default function AdminDashboard({
                         setTmName('');
                         setTmDiv('');
                         setTmVenue('');
+                        setTmLogoUrl('');
                         setTmIsClub(false);
                       }}
                       className="px-3 py-2 rounded-lg border border-neutral-300 text-xs font-semibold"
@@ -692,7 +760,7 @@ export default function AdminDashboard({
                   Club &amp; Opposing Teams ({teams.length})
                 </h2>
                 <p className="text-xs text-neutral-500 mb-3">
-                  Set each team&apos;s default home venue here so Home / Away fixtures automatically populate the right pitch.
+                  Set each team&apos;s logo and default home venue here so fixtures automatically display the right crest and pitch.
                 </p>
                 <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
                   <table className="w-full text-sm text-left">
@@ -708,12 +776,28 @@ export default function AdminDashboard({
                       {teams.map((t) => (
                         <tr key={t.id} className="hover:bg-neutral-50">
                           <td className="py-2 font-semibold">
-                            {t.name}
-                            {t.is_club_team === 1 && (
-                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
-                                Club
+                            <div className="flex items-center gap-2.5">
+                              {t.logo_url ? (
+                                <img
+                                  src={t.logo_url}
+                                  alt={t.name}
+                                  className="h-8 w-8 rounded border border-neutral-200 bg-white object-contain p-0.5 shrink-0"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <span className="h-8 w-8 rounded border border-dashed border-neutral-300 bg-neutral-50 flex items-center justify-center text-[10px] font-bold text-neutral-400 shrink-0">
+                                  {t.name.slice(0, 2).toUpperCase()}
+                                </span>
+                              )}
+                              <span>
+                                {t.name}
+                                {t.is_club_team === 1 && (
+                                  <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
+                                    Club
+                                  </span>
+                                )}
                               </span>
-                            )}
+                            </div>
                           </td>
                           <td className="py-2 text-xs text-neutral-600">{t.division || '-'}</td>
                           <td className="py-2 text-xs">
@@ -728,7 +812,7 @@ export default function AdminDashboard({
                               type="button"
                               onClick={() => startEditTeam(t)}
                               className="p-1.5 rounded hover:bg-neutral-200 text-neutral-700"
-                              title="Edit team & venue"
+                              title="Edit team, logo & venue"
                             >
                               <Pencil size={14} />
                             </button>

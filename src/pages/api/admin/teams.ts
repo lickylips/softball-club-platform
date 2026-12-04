@@ -18,6 +18,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
     abbreviation?: string;
     division?: string;
     home_venue?: string;
+    logo_url?: string;
     is_club_team?: number;
   };
 
@@ -29,16 +30,17 @@ export const POST: APIRoute = async ({ locals, request }) => {
   const abbr = (body.abbreviation || '').trim();
   const div = (body.division || '').trim();
   const venue = (body.home_venue || '').trim();
+  const logoUrl = (body.logo_url || '').trim();
   const isClub = body.is_club_team ? 1 : 0;
 
   if (body.id) {
     await db
       .prepare(
         `UPDATE teams
-         SET name = ?1, abbreviation = ?2, division = ?3, home_venue = ?4, is_club_team = ?5
-         WHERE id = ?6`
+         SET name = ?1, abbreviation = ?2, division = ?3, home_venue = ?4, logo_url = ?5, is_club_team = ?6
+         WHERE id = ?7`
       )
-      .bind(name, abbr, div, venue, isClub, body.id)
+      .bind(name, abbr, div, venue, logoUrl, isClub, body.id)
       .run();
     return new Response(JSON.stringify({ ok: true, id: body.id }), {
       headers: { 'Content-Type': 'application/json' },
@@ -48,10 +50,10 @@ export const POST: APIRoute = async ({ locals, request }) => {
   const slug = slugify(name);
   const res = await db
     .prepare(
-      `INSERT INTO teams (slug, name, abbreviation, division, home_venue, is_club_team)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6)`
+      `INSERT INTO teams (slug, name, abbreviation, division, home_venue, logo_url, is_club_team)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`
     )
-    .bind(slug, name, abbr, div, venue, isClub)
+    .bind(slug, name, abbr, div, venue, logoUrl, isClub)
     .run();
 
   return new Response(JSON.stringify({ ok: true, id: res.meta.last_row_id, slug }), {
