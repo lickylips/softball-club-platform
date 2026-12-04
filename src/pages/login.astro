@@ -1,0 +1,51 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { clubConfig } from '../lib/clubConfig';
+
+const next = Astro.url.searchParams.get('next') || '/captain';
+const error = Astro.url.searchParams.get('error');
+const env = Astro.locals.runtime?.env;
+const hasGoogle = Boolean(env?.GOOGLE_CLIENT_ID);
+const hasGithub = Boolean(env?.GITHUB_CLIENT_ID);
+---
+
+<BaseLayout title={`Sign In | ${clubConfig.club.name}`}>
+  <div class="max-w-md mx-auto bg-white rounded-xl shadow-sm border border-neutral-200 p-8">
+    <h1 class="club-heading text-3xl font-bold mb-2" style="color: var(--club-primary);">
+      Captain &amp; Admin Sign In
+    </h1>
+    <p class="text-sm text-neutral-600 mb-6">
+      Sign in with an approved club captain or admin account.
+    </p>
+
+    {error && (
+      <div class="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        {error === 'not_allowed'
+          ? 'Your email is not on this club allowlist. Ask a club admin to add your email.'
+          : 'Sign-in failed or was cancelled. Please try again.'}
+      </div>
+    )}
+
+    <div class="space-y-3">
+      <a
+        href={`/api/auth/google?next=${encodeURIComponent(next)}`}
+        class={`touch-target w-full flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-semibold border border-neutral-300 hover:bg-neutral-50 ${!hasGoogle ? 'opacity-60' : ''}`}
+      >
+        Continue with Google
+      </a>
+      <a
+        href={`/api/auth/github?next=${encodeURIComponent(next)}`}
+        class={`touch-target w-full flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-semibold bg-neutral-900 text-white hover:bg-neutral-800 ${!hasGithub ? 'opacity-60' : ''}`}
+      >
+        Continue with GitHub
+      </a>
+    </div>
+
+    {!hasGoogle && !hasGithub && (
+      <p class="mt-6 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-3">
+        OAuth providers are not configured yet. Set <code>GOOGLE_CLIENT_ID</code> or{' '}
+        <code>GITHUB_CLIENT_ID</code> in <code>.dev.vars</code> (local) or Wrangler secrets (prod).
+      </p>
+    )}
+  </div>
+</BaseLayout>

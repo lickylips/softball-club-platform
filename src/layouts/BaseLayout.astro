@@ -1,0 +1,106 @@
+---
+import '../styles/global.css';
+import { clubConfig, getThemeCssVars } from '../lib/clubConfig';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const {
+  title = clubConfig.club.name,
+  description = clubConfig.club.tagline,
+} = Astro.props;
+
+const user = Astro.locals.user;
+const themeVars = getThemeCssVars();
+---
+
+<!doctype html>
+<html lang="en" style={themeVars}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content={clubConfig.theme.primary} />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href={clubConfig.club.logoPath} />
+    <title>{title}</title>
+  </head>
+  <body class="min-h-screen flex flex-col bg-neutral-50 text-neutral-900">
+    <header
+      class="sticky top-0 z-50 text-white shadow-md border-b-4"
+      style="background-color: var(--club-dark); border-color: var(--club-accent);"
+    >
+      <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+        <a href="/" class="flex items-center gap-3">
+          <img
+            src={clubConfig.club.logoPath}
+            alt={clubConfig.club.name}
+            class="w-10 h-10 rounded-full bg-white p-1"
+          />
+          <div>
+            <div class="club-heading text-xl font-bold leading-none">
+              {clubConfig.club.shortName}
+            </div>
+            <div class="text-xs opacity-85" style="color: var(--club-tint);">
+              {clubConfig.club.tagline}
+            </div>
+          </div>
+        </a>
+
+        <nav class="flex items-center gap-3 text-sm font-semibold">
+          <a href="/" class="hover:underline">Home</a>
+          <a href="/captain" class="hover:underline">Captain</a>
+          <a href="/admin" class="hover:underline">Admin</a>
+          {clubConfig.club.shopUrl && (
+            <a
+              href={clubConfig.club.shopUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="px-3 py-1.5 rounded font-bold text-neutral-900"
+              style="background-color: var(--club-accent);"
+            >
+              {clubConfig.club.shopLabel}
+            </a>
+          )}
+          {user ? (
+            <form method="POST" action="/api/auth/logout">
+              <button type="submit" class="text-xs underline opacity-85 hover:opacity-100">
+                Sign out
+              </button>
+            </form>
+          ) : (
+            <a href="/login" class="text-xs underline opacity-85 hover:opacity-100">
+              Sign in
+            </a>
+          )}
+        </nav>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-8">
+      <slot />
+    </main>
+
+    <footer
+      class="text-white/80 text-sm py-6 mt-12"
+      style="background-color: var(--club-dark);"
+    >
+      <div class="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row justify-between gap-2">
+        <div>&copy; {new Date().getFullYear()} {clubConfig.club.name}</div>
+        <div>
+          Powered by{' '}
+          <a
+            href="https://github.com/lickylips/softball-club-platform"
+            class="underline"
+            style="color: var(--club-tint);"
+          >
+            softball-club-platform
+          </a>{' '}
+          (MIT Open Source)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

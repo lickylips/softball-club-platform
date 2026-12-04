@@ -1,0 +1,15 @@
+{
+  "name": "Softball Club Platform",
+  "short_name": "Softball Club",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#063B22",
+  "theme_color": "#0A5C36",
+  "icons": [
+    {
+      "src": "/brand/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

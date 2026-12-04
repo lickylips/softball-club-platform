@@ -1,0 +1,159 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { clubConfig } from '../lib/clubConfig';
+
+const db = Astro.locals.runtime?.env?.DB;
+
+let recentEvents: Array<{
+  id: number;
+  title: string;
+  start_time: string;
+  venue: string;
+  status: string;
+  runs_for: number | null;
+  runs_against: number | null;
+}> = [];
+
+let topBatters: Array<{
+  display_name: string;
+  team_name: string;
+  games_played: number;
+  ab: number;
+  h: number;
+  avg: number;
+  obp: number;
+}> = [];
+
+let dbError = '';
+
+if (db) {
+  try {
+    const evRes = await db
+      .prepare(
+        'SELECT id, title, start_time, venue, status, runs_for, runs_against FROM events ORDER BY start_time DESC LIMIT 5'
+      )
+      .all();
+    recentEvents = (evRes.results as typeof recentEvents) ?? [];
+
+    const statsRes = await db
+      .prepare(
+        'SELECT display_name, team_name, games_played, ab, h, avg, obp FROM v_player_season_stats ORDER BY avg DESC, ab DESC LIMIT 8'
+      )
+      .all();
+    topBatters = (statsRes.results as typeof topBatters) ?? [];
+  } catch (err) {
+    dbError = err instanceof Error ? err.message : 'Database not migrated yet';
+  }
+}
+---
+
+<BaseLayout title={clubConfig.club.name}>
+  <section
+    class="rounded-xl p-8 text-white shadow-lg mb-8"
+    style="background: linear-gradient(135deg, var(--club-dark), var(--club-primary));"
+  >
+    <p class="text-sm font-bold uppercase tracking-widest mb-2" style="color: var(--club-accent);">
+      {clubConfig.league.name}
+    </p>
+    <h1 class="club-heading text-4xl sm:text-5xl font-extrabold mb-3">
+      {clubConfig.club.name}
+    </h1>
+    <p class="text-lg opacity-90 max-w-2xl mb-6">{clubConfig.club.tagline}</p>
+    <div class="flex flex-wrap gap-3">
+      <a
+        href="/captain"
+        class="touch-target inline-flex items-center px-5 py-3 rounded-lg font-bold text-neutral-900"
+        style="background-color: var(--club-accent);"
+      >
+        Captain Dashboard
+      </a>
+      <a
+        href="/admin"
+        class="touch-target inline-flex items-center px-5 py-3 rounded-lg font-bold border border-white/40 hover:bg-white/10"
+      >
+        Club Admin
+      </a>
+    </div>
+  </section>
+
+  {dbError && (
+    <div class="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+      <strong>Local D1 setup needed:</strong> Run <code>npm run db:migrate:local</code> and{' '}
+      <code>npm run db:seed:local</code> to populate sample fixtures and stats. ({dbError})
+    </div>
+  )}
+
+  <div class="grid gap-6 md:grid-cols-2">
+    <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+      <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
+        Fixtures &amp; Results
+      </h2>
+      {recentEvents.length === 0 ? (
+        <p class="text-sm text-neutral-500">No events loaded yet.</p>
+      ) : (
+        <ul class="divide-y divide-neutral-200">
+          {recentEvents.map((ev) => (
+            <li class="py-3 flex items-center justify-between gap-4">
+              <div>
+                <div class="font-semibold">{ev.title}</div>
+                <div class="text-xs text-neutral-500">
+                  {new Date(ev.start_time).toLocaleDateString()} · {ev.venue || 'TBC'}
+                </div>
+              </div>
+              <div class="text-sm font-bold">
+                {ev.status === 'completed' && ev.runs_for !== null && ev.runs_against !== null ? (
+                  <span
+                    class="px-2.5 py-1 rounded text-white"
+                    style="background-color: var(--club-primary);"
+                  >
+                    {ev.runs_for} - {ev.runs_against}
+                  </span>
+                ) : (
+                  <span class="px-2.5 py-1 rounded bg-neutral-100 text-neutral-700 uppercase text-xs">
+                    {ev.status}
+                  </span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+
+    <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+      <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
+        Season Batting Leaders
+      </h2>
+      {topBatters.length === 0 ? (
+        <p class="text-sm text-neutral-500">No box scores recorded yet.</p>
+      ) : (
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead>
+              <tr class="border-b border-neutral-200 text-neutral-500 text-xs uppercase">
+                <th class="py-2">Player</th>
+                <th class="py-2 text-right">G</th>
+                <th class="py-2 text-right">AB</th>
+                <th class="py-2 text-right">H</th>
+                <th class="py-2 text-right">AVG</th>
+                <th class="py-2 text-right">OBP</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-neutral-100">
+              {topBatters.map((p) => (
+                <tr>
+                  <td class="py-2 font-medium">{p.display_name}</td>
+                  <td class="py-2 text-right">{p.games_played}</td>
+                  <td class="py-2 text-right">{p.ab}</td>
+                  <td class="py-2 text-right">{p.h}</td>
+                  <td class="py-2 text-right font-mono font-bold">{Number(p.avg).toFixed(3)}</td>
+                  <td class="py-2 text-right font-mono">{Number(p.obp).toFixed(3)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  </div>
+</BaseLayout>

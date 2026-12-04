@@ -1,0 +1,16 @@
+# Local Cloudflare Workers secrets (copy to .dev.vars and never commit .dev.vars)
+# Generate SESSION_SECRET with: openssl rand -hex 32
+SESSION_SECRET=replace-with-random-64-char-hex-string
+
+# Google OAuth (create in Google Cloud Console -> Credentials -> OAuth 2.0 Client ID)
+# Authorized redirect URI: https://your-domain.ie/api/auth/google/callback
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
+# GitHub OAuth (optional alternative: GitHub -> Settings -> Developer Settings -> OAuth Apps)
+# Callback URL: https://your-domain.ie/api/auth/github/callback
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+
+# Optional one-time join code for player RSVPs (used when club.config.json rsvp.requireJoinCode is true)
+RSVP_JOIN_CODE=

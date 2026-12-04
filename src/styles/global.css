@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+:root {
+  --club-primary: #0a5c36;
+  --club-accent: #ffd700;
+  --club-dark: #063b22;
+  --club-tint: #fff2a8;
+  --club-surface-light: #ffffff;
+  --club-surface-dark: #121212;
+}
+
+body {
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.club-heading {
+  font-family: "Oswald", "Roboto Condensed", Impact, system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.touch-target {
+  min-height: 48px;
+  min-width: 48px;
+}

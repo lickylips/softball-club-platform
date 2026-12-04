@@ -1,0 +1,20 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { clubConfig } from '../../lib/clubConfig';
+
+const user = Astro.locals.user;
+---
+
+<BaseLayout title={`Captain | ${clubConfig.club.name}`}>
+  <div class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+    <h1 class="club-heading text-3xl font-bold mb-2" style="color: var(--club-primary);">
+      Captain Matchday Dashboard
+    </h1>
+    <p class="text-sm text-neutral-600 mb-4">
+      Signed in as <strong>{user?.email}</strong> ({user?.role}).
+    </p>
+    <p class="text-sm text-neutral-700">
+      Phase 3 will mount the React Lineup Builder, Softball Leinster Rules Validator, training attendance check-in, and Umpire PDF / WhatsApp / JotForm export tools here.
+    </p>
+  </div>
+</BaseLayout>

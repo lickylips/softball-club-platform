@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Softball Club Logo">
+  <circle cx="50" cy="50" r="46" fill="#FFD700" stroke="#0A5C36" stroke-width="6"/>
+  <path d="M24 22 C40 38, 40 62, 24 78" fill="none" stroke="#C62828" stroke-width="4" stroke-linecap="round"/>
+  <path d="M76 22 C60 38, 60 62, 76 78" fill="none" stroke="#C62828" stroke-width="4" stroke-linecap="round"/>
+</svg>

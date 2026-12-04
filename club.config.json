@@ -1,0 +1,50 @@
+{
+  "club": {
+    "name": "Emerald Valley Softball Club",
+    "shortName": "Emerald Valley",
+    "tagline": "Co-ed Slowpitch Softball in Leinster",
+    "domain": "example-softball-club.ie",
+    "contactEmail": "info@example-softball-club.ie",
+    "logoPath": "/brand/logo.svg",
+    "shopUrl": "https://www.shirtee.com/",
+    "shopLabel": "Club Shop"
+  },
+  "theme": {
+    "primary": "#0A5C36",
+    "accent": "#FFD700",
+    "dark": "#063B22",
+    "tint": "#FFF2A8",
+    "surfaceLight": "#FFFFFF",
+    "surfaceDark": "#121212"
+  },
+  "league": {
+    "name": "Softball Leinster",
+    "rulesPreset": "softball-leinster-coed",
+    "minStarters": 10,
+    "minMale": 5,
+    "minFemale": 5,
+    "maxConsecutiveSameGender": 2,
+    "lockBallSizeSplitOnSubs": true,
+    "lineupFormUrl": "https://form.jotform.com/261046690839364"
+  },
+  "teams": [
+    {
+      "slug": "first-team",
+      "name": "Emerald Valley Green",
+      "division": "Softball Leinster Division 3",
+      "homeVenue": "Valley Park",
+      "gameNight": "Monday"
+    }
+  ],
+  "rsvp": {
+    "requireJoinCode": false
+  },
+  "adminAllowlistEmails": [
+    "captain@example-softball-club.ie"
+  ],
+  "social": {
+    "instagram": "",
+    "facebook": "",
+    "whatsappInviteUrl": ""
+  }
+}
