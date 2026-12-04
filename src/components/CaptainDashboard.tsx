@@ -1,0 +1,745 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  ClipboardCopy,
+  ExternalLink,
+  Printer,
+  Save,
+  Send,
+  Users,
+  Award,
+} from 'lucide-react';
+import {
+  FIELDING_POSITIONS,
+  validateSoftballLeinsterLineup,
+  type LineupPlayerInput,
+} from '../lib/leinsterRules';
+
+interface MatchdayEvent {
+  id: number;
+  slug: string;
+  title: string;
+  event_type: string;
+  venue: string;
+  start_time: string;
+  status: string;
+  team_name?: string;
+  opponent_name?: string;
+}
+
+interface EnrichedPlayer {
+  id: number;
+  display_name: string;
+  jersey_number: string;
+  gender: '' | 'M' | 'F';
+  ball_size: '' | '11' | '12';
+  preferred_positions: string;
+  games: number;
+  bench_starts: number;
+  avg: number;
+  obp: number;
+}
+
+interface RsvpRecord {
+  player_id: number;
+  status: 'in' | 'out' | 'maybe';
+  note: string;
+}
+
+interface TrainingLeader {
+  player_id: number;
+  display_name: string;
+  sessions_attended: number;
+}
+
+interface Props {
+  userEmail: string;
+  clubName: string;
+  jotformUrl: string;
+}
+
+export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Props) {
+  const [tab, setTab] = useState<'lineup' | 'training'>('lineup');
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState('');
+
+  const [events, setEvents] = useState<MatchdayEvent[]>([]);
+  const [selectedEventId, setSelectedEventId] = useState('');
+  const [players, setPlayers] = useState<EnrichedPlayer[]>([]);
+  const [rsvps, setRsvps] = useState<RsvpRecord[]>([]);
+  const [trainingLeaderboard, setTrainingLeaderboard] = useState<TrainingLeader[]>([]);
+
+  const [lineup, setLineup] = useState<LineupPlayerInput[]>([]);
+  const [bench, setBench] = useState<LineupPlayerInput[]>([]);
+  const [lineupStatus, setLineupStatus] = useState<'draft' | 'final'>('draft');
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const playerMap = useMemo(() => {
+    const m = new Map<number, EnrichedPlayer>();
+    players.forEach((p) => m.set(p.id, p));
+    return m;
+  }, [players]);
+
+  const rsvpMap = useMemo(() => {
+    const m = new Map<number, RsvpRecord>();
+    rsvps.forEach((r) => m.set(r.player_id, r));
+    return m;
+  }, [rsvps]);
+
+  const loadMatchday = async (evId?: string) => {
+    setLoading(true);
+    try {
+      const qs = evId ? `?event_id=${evId}` : '';
+      const res = await fetch(`/api/captain/matchday${qs}`);
+      if (!res.ok) throw new Error('Failed to load matchday data');
+      const data = await res.json();
+      setEvents(data.events || []);
+      const activeEvId = evId || (data.selectedEventId ? String(data.selectedEventId) : '');
+      if (!evId && activeEvId) setSelectedEventId(activeEvId);
+
+      const loadedPlayers: EnrichedPlayer[] = data.players || [];
+      const loadedRsvps: RsvpRecord[] = data.rsvps || [];
+      setPlayers(loadedPlayers);
+      setRsvps(loadedRsvps);
+      setTrainingLeaderboard(data.trainingLeaderboard || []);
+
+      const pById = new Map(loadedPlayers.map((p) => [p.id, p]));
+      const toSlot = (
+        p: EnrichedPlayer,
+        role: 'starter' | 'eh' | 'bench',
+        pos = ''
+      ): LineupPlayerInput => ({
+        player_id: p.id,
+        display_name: p.display_name,
+        jersey_number: p.jersey_number || '',
+        gender: p.gender || '',
+        ball_size: p.ball_size || '',
+        role,
+        fielding_position: pos,
+      });
+
+      if (data.savedLineup && data.savedLineup.slots?.length > 0) {
+        setLineupStatus(data.savedLineup.status === 'final' ? 'final' : 'draft');
+        const starters: LineupPlayerInput[] = [];
+        const subs: LineupPlayerInput[] = [];
+        for (const sl of data.savedLineup.slots) {
+          const p = pById.get(sl.player_id);
+          if (!p) continue;
+          const item = toSlot(p, sl.role, sl.fielding_position || '');
+          if (sl.role === 'bench') subs.push(item);
+          else starters.push(item);
+        }
+        setLineup(starters);
+        setBench(subs);
+      } else {
+        setLineupStatus('draft');
+        // Seed lineup from players who RSVP'd "in"
+        const inIds = new Set(loadedRsvps.filter((r) => r.status === 'in').map((r) => r.player_id));
+        const attending = loadedPlayers.filter((p) => inIds.has(p.id));
+        setLineup(attending.slice(0, 10).map((p) => toSlot(p, 'starter', '')));
+        setBench(attending.slice(10).map((p) => toSlot(p, 'bench', '')));
+      }
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Load error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadMatchday(selectedEventId || undefined);
+  }, [selectedEventId]);
+
+  const validation = useMemo(() => validateSoftballLeinsterLineup(lineup), [lineup]);
+  const selectedEvent = events.find((e) => String(e.id) === selectedEventId);
+
+  const flash = (msg: string) => {
+    setNotice(msg);
+    setTimeout(() => setNotice(''), 4000);
+  };
+
+  const moveSlot = (from: number, to: number) => {
+    if (to < 0 || to >= lineup.length || from === to) return;
+    const copy = [...lineup];
+    const [item] = copy.splice(from, 1);
+    copy.splice(to, 0, item);
+    setLineup(copy);
+  };
+
+  const updatePosition = (playerId: number, pos: string) => {
+    setLineup((prev) =>
+      prev.map((p) =>
+        p.player_id === playerId
+          ? { ...p, fielding_position: pos, role: pos === 'EH' ? 'eh' : 'starter' }
+          : p
+      )
+    );
+  };
+
+  const moveToBench = (playerId: number) => {
+    const target = lineup.find((p) => p.player_id === playerId);
+    if (!target) return;
+    setLineup((prev) => prev.filter((p) => p.player_id !== playerId));
+    setBench((prev) => [...prev, { ...target, role: 'bench', fielding_position: '' }]);
+  };
+
+  const moveToLineup = (playerId: number) => {
+    const target = bench.find((p) => p.player_id === playerId);
+    if (!target) return;
+    setBench((prev) => prev.filter((p) => p.player_id !== playerId));
+    setLineup((prev) => [...prev, { ...target, role: 'starter' }]);
+  };
+
+  const addSquadPlayer = (playerId: number) => {
+    if (!playerId) return;
+    const exists =
+      lineup.some((p) => p.player_id === playerId) || bench.some((p) => p.player_id === playerId);
+    if (exists) return;
+    const p = playerMap.get(playerId);
+    if (!p) return;
+    setLineup((prev) => [
+      ...prev,
+      {
+        player_id: p.id,
+        display_name: p.display_name,
+        jersey_number: p.jersey_number || '',
+        gender: p.gender || '',
+        ball_size: p.ball_size || '',
+        role: 'starter',
+        fielding_position: '',
+      },
+    ]);
+  };
+
+  const saveLineup = async (status: 'draft' | 'final') => {
+    if (!selectedEventId) return;
+    setSaving(true);
+    const allSlots = [
+      ...lineup.map((p, idx) => ({
+        batting_order: idx + 1,
+        player_id: p.player_id,
+        role: p.role,
+        fielding_position: p.fielding_position,
+      })),
+      ...bench.map((p, idx) => ({
+        batting_order: lineup.length + idx + 1,
+        player_id: p.player_id,
+        role: 'bench' as const,
+        fielding_position: '',
+      })),
+    ];
+
+    const res = await fetch('/api/captain/lineup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        event_id: Number(selectedEventId),
+        status,
+        small_ball_count: validation.smallBallCount,
+        big_ball_count: validation.bigBallCount,
+        slots: allSlots,
+      }),
+    });
+    setSaving(false);
+    if (res.ok) {
+      setLineupStatus(status);
+      flash(status === 'final' ? 'Final lineup published to players!' : 'Lineup draft saved!');
+    } else {
+      flash('Error saving lineup');
+    }
+  };
+
+  const buildWhatsAppText = () => {
+    const header = `${clubName} Lineup\n${selectedEvent?.title || 'Matchday'} (${selectedEvent?.start_time.slice(0, 10) || ''})\nVenue: ${selectedEvent?.venue || 'TBC'}\n`;
+    const batting = lineup
+      .map(
+        (p, idx) =>
+          `${idx + 1}. ${p.display_name}${p.jersey_number ? ` #${p.jersey_number}` : ''} (${p.fielding_position || 'TBC'})`
+      )
+      .join('\n');
+    const subs =
+      bench.length > 0
+        ? `\n\nSubs / Bench:\n${bench.map((b) => `- ${b.display_name}`).join('\n')}`
+        : '';
+    return `${header}\nBatting Order:\n${batting}${subs}`;
+  };
+
+  const copyWhatsApp = async () => {
+    await navigator.clipboard.writeText(buildWhatsAppText());
+    flash('Copied lineup for WhatsApp!');
+  };
+
+  const openJotForm = async () => {
+    await navigator.clipboard.writeText(buildWhatsAppText());
+    window.open(jotformUrl, '_blank', 'noopener,noreferrer');
+    flash('Copied lineup to clipboard and opened Softball Leinster JotForm!');
+  };
+
+  const toggleTrainingAttendance = async (playerId: number) => {
+    if (!selectedEventId) return;
+    const isAttending = rsvpMap.get(playerId)?.status === 'in';
+    const res = await fetch('/api/captain/training', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        event_id: Number(selectedEventId),
+        player_id: playerId,
+        attended: !isAttending,
+      }),
+    });
+    if (res.ok) {
+      await loadMatchday(selectedEventId);
+    }
+  };
+
+  const unassignedSquad = players.filter(
+    (p) => !lineup.some((l) => l.player_id === p.id) && !bench.some((b) => b.player_id === p.id)
+  );
+
+  return (
+    <div className="space-y-6">
+      {/* Screen-only Header & Tabs */}
+      <div className="print:hidden flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="club-heading text-3xl font-bold" style={{ color: 'var(--club-primary)' }}>
+            Captain Matchday Hub
+          </h1>
+          <p className="text-xs text-neutral-500">Signed in as {userEmail}</p>
+        </div>
+
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setTab('lineup')}
+            className={`touch-target px-4 py-2 rounded-lg font-bold text-sm inline-flex items-center gap-2 ${
+              tab === 'lineup' ? 'text-neutral-900 shadow-sm' : 'bg-white border border-neutral-200'
+            }`}
+            style={tab === 'lineup' ? { backgroundColor: 'var(--club-accent)' } : undefined}
+          >
+            <Users size={16} /> Lineup Builder
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('training')}
+            className={`touch-target px-4 py-2 rounded-lg font-bold text-sm inline-flex items-center gap-2 ${
+              tab === 'training' ? 'text-neutral-900 shadow-sm' : 'bg-white border border-neutral-200'
+            }`}
+            style={tab === 'training' ? { backgroundColor: 'var(--club-accent)' } : undefined}
+          >
+            <Award size={16} /> Training Check-In
+          </button>
+        </div>
+      </div>
+
+      {/* Event Selector (screen only) */}
+      <div className="print:hidden bg-white rounded-xl border border-neutral-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex-1">
+          <label className="block text-xs font-bold uppercase text-neutral-500 mb-1">
+            Select Event
+          </label>
+          <select
+            value={selectedEventId}
+            onChange={(e) => setSelectedEventId(e.target.value)}
+            className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-sm font-semibold"
+          >
+            {events.map((ev) => (
+              <option key={ev.id} value={ev.id}>
+                [{ev.event_type.toUpperCase()}] {ev.start_time.slice(0, 10)} - {ev.title}
+              </option>
+            ))}
+          </select>
+        </div>
+        <a
+          href={`/rsvp?event=${selectedEventId}`}
+          className="touch-target px-4 py-2 rounded-lg border border-neutral-300 text-xs font-bold inline-flex items-center justify-center hover:bg-neutral-50"
+        >
+          Open Player RSVP Link
+        </a>
+      </div>
+
+      {notice && (
+        <div className="print:hidden rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+          {notice}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="bg-white rounded-xl border border-neutral-200 p-6 text-sm text-neutral-500">
+          Loading matchday data...
+        </div>
+      ) : tab === 'lineup' ? (
+        <>
+          {/* Live Softball Leinster Rules Engine Banner */}
+          <div
+            className={`print:hidden rounded-xl border-2 p-4 ${
+              validation.status === 'valid'
+                ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                : validation.status === 'warning'
+                  ? 'bg-amber-50 border-amber-400 text-amber-950'
+                  : 'bg-red-50 border-red-400 text-red-950'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="font-extrabold text-sm flex items-center gap-2">
+                {validation.status === 'valid' ? (
+                  <CheckCircle2 size={18} className="text-emerald-700" />
+                ) : (
+                  <AlertTriangle size={18} />
+                )}
+                Softball Leinster Rules Validator:{' '}
+                <span className="uppercase">{validation.status}</span>
+              </div>
+              <div className="flex flex-wrap gap-2 text-xs font-bold">
+                <span className="px-2 py-0.5 rounded bg-white/80">
+                  Batters: {validation.starterCount}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-white/80">
+                  M/F: {validation.maleCount}M / {validation.femaleCount}F
+                </span>
+                <span className="px-2 py-0.5 rounded bg-white/80">
+                  Ball Split: {validation.smallBallCount}x11&quot; / {validation.bigBallCount}x12&quot;
+                </span>
+                <span className="px-2 py-0.5 rounded bg-white/80 uppercase">
+                  Status: {lineupStatus}
+                </span>
+              </div>
+            </div>
+            {validation.issues.length > 0 ? (
+              <ul className="list-disc pl-5 text-xs space-y-1">
+                {validation.issues.map((iss, i) => (
+                  <li key={i} className="font-medium">
+                    [{iss.severity.toUpperCase()}] {iss.message}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs font-medium">
+                Lineup meets co-ed starter count, gender alternation (including wrap-around), and defensive position checks.
+              </p>
+            )}
+          </div>
+
+          {/* Action & Export Toolbar */}
+          <div className="print:hidden flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => saveLineup('draft')}
+              className="touch-target px-4 py-2 rounded-lg border border-neutral-300 bg-white font-bold text-sm inline-flex items-center gap-1.5 hover:bg-neutral-50"
+            >
+              <Save size={16} /> Save Draft
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => saveLineup('final')}
+              className="touch-target px-4 py-2 rounded-lg text-white font-bold text-sm inline-flex items-center gap-1.5"
+              style={{ backgroundColor: 'var(--club-primary)' }}
+            >
+              <Send size={16} /> Publish Final
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="touch-target px-4 py-2 rounded-lg font-bold text-sm text-neutral-900 inline-flex items-center gap-1.5"
+              style={{ backgroundColor: 'var(--club-accent)' }}
+            >
+              <Printer size={16} /> Umpire PDF
+            </button>
+            <button
+              type="button"
+              onClick={copyWhatsApp}
+              className="touch-target px-4 py-2 rounded-lg border border-neutral-300 bg-white font-bold text-sm inline-flex items-center gap-1.5 hover:bg-neutral-50"
+            >
+              <ClipboardCopy size={16} /> Copy WhatsApp
+            </button>
+            {jotformUrl && (
+              <button
+                type="button"
+                onClick={openJotForm}
+                className="touch-target px-4 py-2 rounded-lg border border-neutral-300 bg-white font-bold text-sm inline-flex items-center gap-1.5 hover:bg-neutral-50"
+              >
+                <ExternalLink size={16} /> Leinster JotForm
+              </button>
+            )}
+          </div>
+
+          {/* Interactive Lineup Builder (Screen) */}
+          <div className="print:hidden grid gap-6 lg:grid-cols-3">
+            <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                  Batting Order ({lineup.length})
+                </h2>
+                <select
+                  defaultValue=""
+                  onChange={(e) => {
+                    addSquadPlayer(Number(e.target.value));
+                    e.target.value = '';
+                  }}
+                  className="rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs font-semibold"
+                >
+                  <option value="">+ Add squad player...</option>
+                  {unassignedSquad.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.display_name} {p.gender ? `(${p.gender})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {lineup.length === 0 ? (
+                <p className="text-sm text-neutral-500 py-4">
+                  No batters added yet. Add players from the dropdown above or wait for RSVPs.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {lineup.map((slot, idx) => {
+                    const stats = playerMap.get(slot.player_id);
+                    return (
+                      <li
+                        key={slot.player_id}
+                        draggable
+                        onDragStart={() => setDragIdx(idx)}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={() => {
+                          if (dragIdx !== null) moveSlot(dragIdx, idx);
+                          setDragIdx(null);
+                        }}
+                        className="rounded-lg border border-neutral-200 p-3 flex flex-wrap items-center justify-between gap-2 bg-neutral-50/50 hover:bg-neutral-50"
+                        style={{ borderLeft: '4px solid var(--club-primary)' }}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="font-mono font-extrabold text-sm w-6 text-neutral-500">
+                            {idx + 1}.
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm truncate">
+                              {slot.display_name}{' '}
+                              {slot.jersey_number && (
+                                <span className="text-neutral-400 font-normal">#{slot.jersey_number}</span>
+                              )}
+                              {slot.gender && (
+                                <span className="ml-1.5 px-1.5 py-0.5 rounded bg-neutral-200 text-[10px] font-bold">
+                                  {slot.gender}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-neutral-500">
+                              AVG {Number(stats?.avg || 0).toFixed(3)} · OBP{' '}
+                              {Number(stats?.obp || 0).toFixed(3)} · Bench Starts:{' '}
+                              <strong>{stats?.bench_starts || 0}</strong>
+                              {stats?.preferred_positions ? ` · Pref: ${stats.preferred_positions}` : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={slot.fielding_position}
+                            onChange={(e) => updatePosition(slot.player_id, e.target.value)}
+                            className="rounded border border-neutral-300 bg-white px-2 py-1.5 text-xs font-bold"
+                          >
+                            <option value="">Pos</option>
+                            {FIELDING_POSITIONS.map((pos) => (
+                              <option key={pos} value={pos}>
+                                {pos}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => moveSlot(idx, idx - 1)}
+                            disabled={idx === 0}
+                            className="p-1.5 rounded border border-neutral-300 bg-white disabled:opacity-30"
+                            aria-label="Move up"
+                          >
+                            <ArrowUp size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveSlot(idx, idx + 1)}
+                            disabled={idx === lineup.length - 1}
+                            className="p-1.5 rounded border border-neutral-300 bg-white disabled:opacity-30"
+                            aria-label="Move down"
+                          >
+                            <ArrowDown size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveToBench(slot.player_id)}
+                            className="px-2 py-1.5 rounded border border-neutral-300 bg-white text-[11px] font-bold text-neutral-700 hover:bg-neutral-100"
+                          >
+                            Bench
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            <div className="bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-3">
+              <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                Bench / Subs ({bench.length})
+              </h2>
+              {bench.length === 0 ? (
+                <p className="text-xs text-neutral-500">No players on the bench.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {bench.map((b) => {
+                    const stats = playerMap.get(b.player_id);
+                    return (
+                      <li
+                        key={b.player_id}
+                        className="rounded-lg border border-neutral-200 p-2.5 flex items-center justify-between gap-2 text-sm"
+                      >
+                        <div>
+                          <div className="font-semibold">
+                            {b.display_name} {b.gender ? `(${b.gender})` : ''}
+                          </div>
+                          <div className="text-[11px] text-neutral-500">
+                            Bench Starts: {stats?.bench_starts || 0} · OBP{' '}
+                            {Number(stats?.obp || 0).toFixed(3)}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => moveToLineup(b.player_id)}
+                          className="px-2.5 py-1.5 rounded text-xs font-bold text-white"
+                          style={{ backgroundColor: 'var(--club-primary)' }}
+                        >
+                          Add In
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          {/* Printable Umpire Lineup Card (Visible in Print / PDF) */}
+          <div className="hidden print:block p-4 text-black">
+            <div className="border-b-2 border-black pb-3 mb-4 flex justify-between items-end">
+              <div>
+                <h1 className="text-2xl font-extrabold uppercase">{clubName} - Official Lineup Card</h1>
+                <p className="text-sm">
+                  {selectedEvent?.title} | {selectedEvent?.start_time.slice(0, 10)} | Venue:{' '}
+                  {selectedEvent?.venue || 'TBC'}
+                </p>
+              </div>
+              <div className="text-right text-xs font-bold">
+                <div>Split: {validation.maleCount}M / {validation.femaleCount}F</div>
+                <div>Ball Split: {validation.smallBallCount}x11&quot; / {validation.bigBallCount}x12&quot;</div>
+              </div>
+            </div>
+
+            <table className="w-full text-sm border-collapse border border-black mb-6">
+              <thead>
+                <tr className="bg-neutral-100">
+                  <th className="border border-black px-2 py-1.5 text-left w-10">#</th>
+                  <th className="border border-black px-2 py-1.5 text-left">Player Name</th>
+                  <th className="border border-black px-2 py-1.5 text-center w-14">Jersey</th>
+                  <th className="border border-black px-2 py-1.5 text-center w-14">Ball</th>
+                  <th className="border border-black px-2 py-1.5 text-center w-16">Pos</th>
+                  <th className="border border-black px-2 py-1.5 text-left">Substitutions / Changes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lineup.map((p, idx) => (
+                  <tr key={p.player_id}>
+                    <td className="border border-black px-2 py-2 font-bold">{idx + 1}</td>
+                    <td className="border border-black px-2 py-2 font-semibold">{p.display_name}</td>
+                    <td className="border border-black px-2 py-2 text-center">{p.jersey_number || '-'}</td>
+                    <td className="border border-black px-2 py-2 text-center">
+                      {p.ball_size ? `${p.ball_size}"` : p.gender || '-'}
+                    </td>
+                    <td className="border border-black px-2 py-2 text-center font-bold">
+                      {p.fielding_position || ''}
+                    </td>
+                    <td className="border border-black px-2 py-2" />
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {bench.length > 0 && (
+              <div>
+                <h2 className="font-bold uppercase text-sm mb-1">Available Substitutes</h2>
+                <p className="text-sm">
+                  {bench.map((b) => `${b.display_name}${b.jersey_number ? ` (#${b.jersey_number})` : ''}`).join('  |  ')}
+                </p>
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        /* Training Attendance Tab */
+        <div className="print:hidden grid gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-4">
+            <div>
+              <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                Tap Players Present
+              </h2>
+              <p className="text-xs text-neutral-500">
+                Quick captain check-in for the selected training session or event.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {players.map((p) => {
+                const present = rsvpMap.get(p.id)?.status === 'in';
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => toggleTrainingAttendance(p.id)}
+                    className={`touch-target rounded-lg border-2 px-3 py-2 text-left text-sm font-bold transition ${
+                      present
+                        ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm'
+                        : 'bg-white text-neutral-800 border-neutral-200 hover:bg-neutral-50'
+                    }`}
+                  >
+                    <div className="truncate">{p.display_name}</div>
+                    <div className={`text-[10px] ${present ? 'text-emerald-100' : 'text-neutral-400'}`}>
+                      {present ? 'Checked In' : 'Tap to mark in'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-3">
+            <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+              Most Trained Leaderboard
+            </h2>
+            {trainingLeaderboard.length === 0 ? (
+              <p className="text-xs text-neutral-500">
+                No training sessions checked in yet. Add a training event in /admin and tap players above!
+              </p>
+            ) : (
+              <ol className="divide-y divide-neutral-100 text-sm">
+                {trainingLeaderboard.map((row, i) => (
+                  <li key={row.player_id} className="py-2 flex justify-between">
+                    <span className="font-medium">
+                      {i + 1}. {row.display_name}
+                    </span>
+                    <span className="font-bold" style={{ color: 'var(--club-primary)' }}>
+                      {row.sessions_attended}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

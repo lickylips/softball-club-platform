@@ -1,0 +1,11 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PlayerRsvpApp from '../../components/PlayerRsvpApp';
+import { clubConfig } from '../../lib/clubConfig';
+
+const initialEventId = Astro.url.searchParams.get('event') || '';
+---
+
+<BaseLayout title={`RSVP | ${clubConfig.club.name}`}>
+  <PlayerRsvpApp client:load initialEventId={initialEventId} />
+</BaseLayout>

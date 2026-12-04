@@ -23,3 +23,13 @@ body {
   min-height: 48px;
   min-width: 48px;
 }
+
+@media print {
+  header,
+  footer {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}
