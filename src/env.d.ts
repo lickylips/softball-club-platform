@@ -9,6 +9,7 @@ declare global {
       runtime: {
         env: {
           DB: D1Database;
+          MEDIA?: R2Bucket;
           APP_URL?: string;
           SESSION_SECRET?: string;
           GOOGLE_CLIENT_ID?: string;
