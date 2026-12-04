@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Users, ClipboardList, FileText, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import { Calendar, Users, ClipboardList, FileText, Plus, Save, ShieldCheck, Trash2, MapPin, Pencil } from 'lucide-react';
 
 interface Season {
   id: number;
@@ -10,6 +10,9 @@ interface Season {
 interface Team {
   id: number;
   name: string;
+  abbreviation?: string;
+  division?: string;
+  home_venue?: string;
   is_club_team: number;
 }
 
@@ -65,7 +68,7 @@ interface BoxScoreRow {
   p_bb: number;
 }
 
-type Tab = 'fixtures' | 'roster' | 'boxscores' | 'reports' | 'access';
+type Tab = 'fixtures' | 'teams' | 'roster' | 'boxscores' | 'reports' | 'access';
 
 interface AccessUser {
   email: string;
@@ -102,11 +105,20 @@ export default function AdminDashboard({
   const [evTitle, setEvTitle] = useState('');
   const [evType, setEvType] = useState('match');
   const [evTeamId, setEvTeamId] = useState('');
+  const [evOppTeamId, setEvOppTeamId] = useState('');
+  const [evIsHome, setEvIsHome] = useState<1 | 0>(1);
   const [evVenue, setEvVenue] = useState('');
   const [evStart, setEvStart] = useState(new Date().toISOString().slice(0, 16));
   const [evStatus, setEvStatus] = useState('scheduled');
   const [evRunsFor, setEvRunsFor] = useState('');
   const [evRunsAgainst, setEvRunsAgainst] = useState('');
+
+  // Teams & Venues form
+  const [tmEditId, setTmEditId] = useState<number | null>(null);
+  const [tmName, setTmName] = useState('');
+  const [tmDiv, setTmDiv] = useState('');
+  const [tmVenue, setTmVenue] = useState('');
+  const [tmIsClub, setTmIsClub] = useState(false);
 
   // Player form
   const [plFirst, setPlFirst] = useState('');
@@ -174,6 +186,31 @@ export default function AdminDashboard({
     setTimeout(() => setNotice(''), 4000);
   };
 
+  const clubTeamsList = teams.filter((t) => t.is_club_team === 1);
+  const opponentTeamsList = teams.filter((t) => t.is_club_team === 0);
+
+  const selectedClubTeam = teams.find((t) => String(t.id) === evTeamId);
+  const selectedOppTeam = teams.find((t) => String(t.id) === evOppTeamId);
+
+  const autoTitlePreview =
+    evType === 'training'
+      ? `${selectedClubTeam?.name || 'Club'} Training`
+      : selectedClubTeam && selectedOppTeam
+        ? evIsHome === 1
+          ? `${selectedClubTeam.name} vs ${selectedOppTeam.name}`
+          : `${selectedOppTeam.name} vs ${selectedClubTeam.name}`
+        : 'Leave blank to auto-build from teams';
+
+  // Auto-fill venue when team, opponent, or Home/Away changes
+  useEffect(() => {
+    if (evType === 'training') {
+      if (selectedClubTeam?.home_venue) setEvVenue(selectedClubTeam.home_venue);
+      return;
+    }
+    const defaultVenue = evIsHome === 1 ? selectedClubTeam?.home_venue : selectedOppTeam?.home_venue;
+    setEvVenue(defaultVenue || '');
+  }, [evTeamId, evOppTeamId, evIsHome, evType]);
+
   const handleCreateEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch('/api/admin/events', {
@@ -184,6 +221,8 @@ export default function AdminDashboard({
         event_type: evType,
         season_id: seasons[0]?.id ?? null,
         team_id: evTeamId ? Number(evTeamId) : null,
+        opponent_team_id: evType !== 'training' && evOppTeamId ? Number(evOppTeamId) : null,
+        is_home: evIsHome,
         venue: evVenue,
         start_time: evStart,
         status: evStatus,
@@ -200,6 +239,40 @@ export default function AdminDashboard({
     } else {
       flash('Error saving fixture');
     }
+  };
+
+  const handleSaveTeam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch('/api/admin/teams', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: tmEditId ?? undefined,
+        name: tmName,
+        division: tmDiv,
+        home_venue: tmVenue,
+        is_club_team: tmIsClub ? 1 : 0,
+      }),
+    });
+    if (res.ok) {
+      setTmEditId(null);
+      setTmName('');
+      setTmDiv('');
+      setTmVenue('');
+      setTmIsClub(false);
+      flash('Team & home venue saved!');
+      await loadAll();
+    } else {
+      flash('Error saving team');
+    }
+  };
+
+  const startEditTeam = (t: Team) => {
+    setTmEditId(t.id);
+    setTmName(t.name);
+    setTmDiv(t.division || '');
+    setTmVenue(t.home_venue || '');
+    setTmIsClub(t.is_club_team === 1);
   };
 
   const handleCreatePlayer = async (e: React.FormEvent) => {
@@ -358,6 +431,14 @@ export default function AdminDashboard({
           </button>
           <button
             type="button"
+            onClick={() => setTab('teams')}
+            className={tabClass('teams')}
+            style={tab === 'teams' ? { backgroundColor: 'var(--club-accent)' } : undefined}
+          >
+            <MapPin size={16} /> Teams &amp; Venues
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('roster')}
             className={tabClass('roster')}
             style={tab === 'roster' ? { backgroundColor: 'var(--club-accent)' } : undefined}
@@ -411,40 +492,109 @@ export default function AdminDashboard({
                 <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
                   Add Fixture or Training
                 </h2>
-                <input
-                  required
-                  value={evTitle}
-                  onChange={(e) => setEvTitle(e.target.value)}
-                  placeholder="Title (e.g. Dragons Green vs Ashbourne Comets)"
-                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                />
+
                 <div className="grid grid-cols-2 gap-3">
-                  <select value={evType} onChange={(e) => setEvType(e.target.value)} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
-                    <option value="match">Match</option>
-                    <option value="training">Training</option>
-                    <option value="tournament">Tournament</option>
-                  </select>
-                  <select value={evTeamId} onChange={(e) => setEvTeamId(e.target.value)} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
-                    {teams.filter((t) => t.is_club_team === 1).map((t) => (
-                      <option key={t.id} value={t.id}>{t.name}</option>
-                    ))}
-                  </select>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">Type</label>
+                    <select value={evType} onChange={(e) => setEvType(e.target.value)} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                      <option value="match">Match</option>
+                      <option value="training">Training</option>
+                      <option value="tournament">Tournament</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">Club Team</label>
+                    <select value={evTeamId} onChange={(e) => setEvTeamId(e.target.value)} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                      {clubTeamsList.map((t) => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
+
+                {evType !== 'training' && (
+                  <div className="grid grid-cols-3 gap-3 items-end">
+                    <div className="col-span-2">
+                      <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
+                        Opposing Team
+                      </label>
+                      <select
+                        value={evOppTeamId}
+                        onChange={(e) => setEvOppTeamId(e.target.value)}
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                      >
+                        <option value="">-- Select opponent --</option>
+                        {opponentTeamsList.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}{t.home_venue ? ` (${t.home_venue})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
+                        Home / Away
+                      </label>
+                      <div className="grid grid-cols-2 rounded-lg border border-neutral-300 overflow-hidden text-xs font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setEvIsHome(1)}
+                          className={`py-2 ${evIsHome === 1 ? 'text-white' : 'bg-white text-neutral-700'}`}
+                          style={evIsHome === 1 ? { backgroundColor: 'var(--club-primary)' } : undefined}
+                        >
+                          Home
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEvIsHome(0)}
+                          className={`py-2 ${evIsHome === 0 ? 'text-white' : 'bg-white text-neutral-700'}`}
+                          style={evIsHome === 0 ? { backgroundColor: 'var(--club-primary)' } : undefined}
+                        >
+                          Away
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
+                    Title (optional - auto-built if blank)
+                  </label>
+                  <input
+                    value={evTitle}
+                    onChange={(e) => setEvTitle(e.target.value)}
+                    placeholder={`Auto: ${autoTitlePreview}`}
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
-                  <input
-                    value={evVenue}
-                    onChange={(e) => setEvVenue(e.target.value)}
-                    placeholder="Venue"
-                    className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                  />
-                  <input
-                    type="datetime-local"
-                    required
-                    value={evStart}
-                    onChange={(e) => setEvStart(e.target.value)}
-                    className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                  />
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
+                      Venue (auto-filled from Home/Away)
+                    </label>
+                    <input
+                      value={evVenue}
+                      onChange={(e) => setEvVenue(e.target.value)}
+                      placeholder="Pitch / Venue"
+                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
+                      Date &amp; First Pitch
+                    </label>
+                    <input
+                      type="datetime-local"
+                      required
+                      value={evStart}
+                      onChange={(e) => setEvStart(e.target.value)}
+                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                    />
+                  </div>
                 </div>
+
                 <div className="grid grid-cols-3 gap-3">
                   <select value={evStatus} onChange={(e) => setEvStatus(e.target.value)} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
                     <option value="scheduled">Scheduled</option>
@@ -463,7 +613,7 @@ export default function AdminDashboard({
                 <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
                   Recent Events ({events.length})
                 </h2>
-                <ul className="divide-y divide-neutral-200 max-h-96 overflow-y-auto text-sm">
+                <ul className="divide-y divide-neutral-200 max-h-[480px] overflow-y-auto text-sm">
                   {events.map((ev) => (
                     <li key={ev.id} className="py-2.5 flex justify-between gap-2">
                       <div>
@@ -474,6 +624,120 @@ export default function AdminDashboard({
                     </li>
                   ))}
                 </ul>
+              </div>
+            </div>
+          )}
+
+          {tab === 'teams' && (
+            <div className="grid gap-6 lg:grid-cols-3">
+              <form onSubmit={handleSaveTeam} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                  {tmEditId ? 'Edit Team & Venue' : 'Add Opposing Team'}
+                </h2>
+                <input
+                  required
+                  value={tmName}
+                  onChange={(e) => setTmName(e.target.value)}
+                  placeholder="Team Name (e.g. Ashbourne Comets)"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+                <input
+                  value={tmDiv}
+                  onChange={(e) => setTmDiv(e.target.value)}
+                  placeholder="Division (e.g. Softball Leinster Division 3)"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+                <input
+                  value={tmVenue}
+                  onChange={(e) => setTmVenue(e.target.value)}
+                  placeholder="Default Home Venue (e.g. Tymon Park)"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+                <label className="flex items-center gap-2 text-xs font-semibold text-neutral-700">
+                  <input
+                    type="checkbox"
+                    checked={tmIsClub}
+                    onChange={(e) => setTmIsClub(e.target.checked)}
+                  />
+                  This is one of our own club teams
+                </label>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2"
+                    style={{ backgroundColor: 'var(--club-primary)' }}
+                  >
+                    <Save size={16} /> {tmEditId ? 'Update Team' : 'Add Team'}
+                  </button>
+                  {tmEditId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTmEditId(null);
+                        setTmName('');
+                        setTmDiv('');
+                        setTmVenue('');
+                        setTmIsClub(false);
+                      }}
+                      className="px-3 py-2 rounded-lg border border-neutral-300 text-xs font-semibold"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              </form>
+
+              <div className="lg:col-span-2 bg-white rounded-xl border border-neutral-200 p-6">
+                <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
+                  Club &amp; Opposing Teams ({teams.length})
+                </h2>
+                <p className="text-xs text-neutral-500 mb-3">
+                  Set each team&apos;s default home venue here so Home / Away fixtures automatically populate the right pitch.
+                </p>
+                <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead>
+                      <tr className="border-b border-neutral-200 text-xs uppercase text-neutral-500">
+                        <th className="py-2">Team</th>
+                        <th className="py-2">Division</th>
+                        <th className="py-2">Default Home Venue</th>
+                        <th className="py-2 text-right">Edit</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-100">
+                      {teams.map((t) => (
+                        <tr key={t.id} className="hover:bg-neutral-50">
+                          <td className="py-2 font-semibold">
+                            {t.name}
+                            {t.is_club_team === 1 && (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
+                                Club
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2 text-xs text-neutral-600">{t.division || '-'}</td>
+                          <td className="py-2 text-xs">
+                            {t.home_venue ? (
+                              <span className="font-medium text-neutral-800">{t.home_venue}</span>
+                            ) : (
+                              <span className="text-amber-700 italic">Not set</span>
+                            )}
+                          </td>
+                          <td className="py-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() => startEditTeam(t)}
+                              className="p-1.5 rounded hover:bg-neutral-200 text-neutral-700"
+                              title="Edit team & venue"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}
