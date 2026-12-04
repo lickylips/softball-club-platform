@@ -1,20 +1,11 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import AdminDashboard from '../../components/AdminDashboard';
 import { clubConfig } from '../../lib/clubConfig';
 
 const user = Astro.locals.user;
 ---
 
 <BaseLayout title={`Admin | ${clubConfig.club.name}`}>
-  <div class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
-    <h1 class="club-heading text-3xl font-bold mb-2" style="color: var(--club-primary);">
-      Club Admin Dashboard
-    </h1>
-    <p class="text-sm text-neutral-600 mb-4">
-      Signed in as <strong>{user?.email}</strong> ({user?.role}).
-    </p>
-    <p class="text-sm text-neutral-700">
-      Phase 2 will mount the React islands here for managing fixtures, rosters, post-game box scores, and Markdown match reports.
-    </p>
-  </div>
+  <AdminDashboard client:load userEmail={user?.email || ''} />
 </BaseLayout>

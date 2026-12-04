@@ -1,0 +1,150 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { clubConfig } from '../../lib/clubConfig';
+import { renderMarkdown } from '../../lib/markdown';
+
+const db = Astro.locals.runtime?.env?.DB;
+const { slug } = Astro.params;
+
+let player: {
+  id: number;
+  slug: string;
+  display_name: string;
+  jersey_number: string;
+  preferred_positions: string;
+  bio_markdown: string;
+  photo_url: string;
+} | null = null;
+
+let seasonStats: Array<{
+  season_year: number | null;
+  team_name: string;
+  games_played: number;
+  bench_starts: number;
+  ab: number;
+  r: number;
+  h: number;
+  rbi: number;
+  hr: number;
+  bb: number;
+  avg: number;
+  obp: number;
+}> = [];
+
+if (db && slug) {
+  player = await db.prepare('SELECT * FROM players WHERE slug = ?1').bind(slug).first();
+  if (player) {
+    const sRes = await db
+      .prepare(
+        `SELECT season_year, team_name, games_played, bench_starts, ab, r, h, rbi, hr, bb, avg, obp
+         FROM v_player_season_stats
+         WHERE player_id = ?1
+         ORDER BY season_year DESC`
+      )
+      .bind(player.id)
+      .all();
+    seasonStats = (sRes.results as typeof seasonStats) ?? [];
+  }
+}
+
+if (!player) {
+  Astro.response.status = 404;
+}
+---
+
+<BaseLayout title={player ? `${player.display_name} | ${clubConfig.club.name}` : 'Player Not Found'}>
+  {!player ? (
+    <div class="bg-white rounded-xl border border-neutral-200 p-8 text-center">
+      <h1 class="club-heading text-3xl font-bold mb-2">Player Not Found</h1>
+      <a href="/players" class="underline" style="color: var(--club-primary);">
+        Back to Players
+      </a>
+    </div>
+  ) : (
+    <div class="space-y-6">
+      <div
+        class="rounded-xl p-6 text-white shadow flex flex-col sm:flex-row items-center gap-6"
+        style="background: linear-gradient(135deg, var(--club-dark), var(--club-primary));"
+      >
+        {player.photo_url ? (
+          <img
+            src={player.photo_url}
+            alt={player.display_name}
+            class="w-24 h-24 rounded-full object-cover border-4"
+            style="border-color: var(--club-accent);"
+          />
+        ) : (
+          <div
+            class="w-24 h-24 rounded-full flex items-center justify-center text-3xl font-extrabold text-neutral-900"
+            style="background-color: var(--club-accent);"
+          >
+            {player.jersey_number ? `#${player.jersey_number}` : player.display_name.slice(0, 2).toUpperCase()}
+          </div>
+        )}
+        <div>
+          <h1 class="club-heading text-4xl font-extrabold">{player.display_name}</h1>
+          <p class="text-sm opacity-90 mt-1">
+            {player.jersey_number ? `Jersey #${player.jersey_number}` : clubConfig.club.name}
+            {player.preferred_positions ? ` · ${player.preferred_positions}` : ''}
+          </p>
+        </div>
+      </div>
+
+      {player.bio_markdown && (
+        <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+          <div set:html={renderMarkdown(player.bio_markdown)} />
+        </section>
+      )}
+
+      <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+        <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
+          Season Statistics
+        </h2>
+        {seasonStats.length === 0 ? (
+          <p class="text-sm text-neutral-500">No recorded match stats yet.</p>
+        ) : (
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead>
+                <tr class="border-b border-neutral-200 text-xs uppercase text-neutral-500">
+                  <th class="py-2">Season</th>
+                  <th class="py-2">Team</th>
+                  <th class="py-2 text-right">G</th>
+                  <th class="py-2 text-right">Bench</th>
+                  <th class="py-2 text-right">AB</th>
+                  <th class="py-2 text-right">R</th>
+                  <th class="py-2 text-right">H</th>
+                  <th class="py-2 text-right">RBI</th>
+                  <th class="py-2 text-right">HR</th>
+                  <th class="py-2 text-right">BB</th>
+                  <th class="py-2 text-right">AVG</th>
+                  <th class="py-2 text-right">OBP</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-neutral-100">
+                {seasonStats.map((s) => (
+                  <tr>
+                    <td class="py-2 font-semibold">{s.season_year ?? '-'}</td>
+                    <td class="py-2">{s.team_name}</td>
+                    <td class="py-2 text-right">{s.games_played}</td>
+                    <td class="py-2 text-right">{s.bench_starts}</td>
+                    <td class="py-2 text-right">{s.ab}</td>
+                    <td class="py-2 text-right">{s.r}</td>
+                    <td class="py-2 text-right">{s.h}</td>
+                    <td class="py-2 text-right">{s.rbi}</td>
+                    <td class="py-2 text-right">{s.hr}</td>
+                    <td class="py-2 text-right">{s.bb}</td>
+                    <td class="py-2 text-right font-mono font-bold">{Number(s.avg).toFixed(3)}</td>
+                    <td class="py-2 text-right font-mono font-bold" style="color: var(--club-primary);">
+                      {Number(s.obp).toFixed(3)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  )}
+</BaseLayout>

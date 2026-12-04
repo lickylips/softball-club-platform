@@ -14,6 +14,16 @@ const {
 
 const user = Astro.locals.user;
 const themeVars = getThemeCssVars();
+const currentPath = Astro.url.pathname;
+
+const navLinks = [
+  { href: '/fixtures', label: 'Fixtures' },
+  { href: '/stats', label: 'Stats' },
+  { href: '/players', label: 'Players' },
+  { href: '/reports', label: 'Reports' },
+  { href: '/what-is-softball', label: 'About' },
+  { href: '/join-us', label: 'Join Us' },
+];
 ---
 
 <!doctype html>
@@ -32,8 +42,8 @@ const themeVars = getThemeCssVars();
       class="sticky top-0 z-50 text-white shadow-md border-b-4"
       style="background-color: var(--club-dark); border-color: var(--club-accent);"
     >
-      <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
-        <a href="/" class="flex items-center gap-3">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <a href="/" class="flex items-center gap-3 shrink-0">
           <img
             src={clubConfig.club.logoPath}
             alt={clubConfig.club.name}
@@ -43,27 +53,39 @@ const themeVars = getThemeCssVars();
             <div class="club-heading text-xl font-bold leading-none">
               {clubConfig.club.shortName}
             </div>
-            <div class="text-xs opacity-85" style="color: var(--club-tint);">
+            <div class="text-xs opacity-85 hidden sm:block" style="color: var(--club-tint);">
               {clubConfig.club.tagline}
             </div>
           </div>
         </a>
 
-        <nav class="flex items-center gap-3 text-sm font-semibold">
-          <a href="/" class="hover:underline">Home</a>
-          <a href="/captain" class="hover:underline">Captain</a>
-          <a href="/admin" class="hover:underline">Admin</a>
+        <nav class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-semibold">
+          {navLinks.map((link) => (
+            <a
+              href={link.href}
+              class={`hover:underline ${currentPath.startsWith(link.href) ? 'underline decoration-2' : 'opacity-90'}`}
+              style={currentPath.startsWith(link.href) ? 'text-decoration-color: var(--club-accent);' : ''}
+            >
+              {link.label}
+            </a>
+          ))}
           {clubConfig.club.shopUrl && (
             <a
               href={clubConfig.club.shopUrl}
               target="_blank"
               rel="noopener noreferrer"
-              class="px-3 py-1.5 rounded font-bold text-neutral-900"
+              class="px-3 py-1.5 rounded font-bold text-neutral-900 hover:opacity-90"
               style="background-color: var(--club-accent);"
             >
               {clubConfig.club.shopLabel}
             </a>
           )}
+          <a href="/captain" class="text-xs px-2.5 py-1.5 rounded border border-white/30 hover:bg-white/10">
+            Captain
+          </a>
+          <a href="/admin" class="text-xs px-2.5 py-1.5 rounded border border-white/30 hover:bg-white/10">
+            Admin
+          </a>
           {user ? (
             <form method="POST" action="/api/auth/logout">
               <button type="submit" class="text-xs underline opacity-85 hover:opacity-100">
@@ -79,26 +101,29 @@ const themeVars = getThemeCssVars();
       </div>
     </header>
 
-    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-8">
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-8">
       <slot />
     </main>
 
     <footer
-      class="text-white/80 text-sm py-6 mt-12"
-      style="background-color: var(--club-dark);"
+      class="text-white/85 text-sm py-8 mt-12 border-t-4"
+      style="background-color: var(--club-dark); border-color: var(--club-accent);"
     >
-      <div class="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row justify-between gap-2">
-        <div>&copy; {new Date().getFullYear()} {clubConfig.club.name}</div>
+      <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row justify-between gap-4">
         <div>
-          Powered by{' '}
+          <div class="font-bold text-white">{clubConfig.club.name}</div>
+          <div class="text-xs opacity-80 mt-1">{clubConfig.league.name} · {clubConfig.club.contactEmail}</div>
+        </div>
+        <div class="flex flex-wrap items-center gap-4 text-xs">
+          <a href="/child-safeguarding-statement" class="hover:underline">Safeguarding</a>
+          <a href="/join-us" class="hover:underline">Join Us</a>
           <a
             href="https://github.com/lickylips/softball-club-platform"
             class="underline"
             style="color: var(--club-tint);"
           >
-            softball-club-platform
-          </a>{' '}
-          (MIT Open Source)
+            softball-club-platform (MIT)
+          </a>
         </div>
       </div>
     </footer>

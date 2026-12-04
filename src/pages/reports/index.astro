@@ -1,0 +1,63 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { clubConfig } from '../../lib/clubConfig';
+
+const db = Astro.locals.runtime?.env?.DB;
+
+let reports: Array<{
+  slug: string;
+  title: string;
+  published_at: string;
+  summary: string;
+  featured_image_url: string;
+}> = [];
+
+if (db) {
+  const res = await db
+    .prepare(
+      'SELECT slug, title, published_at, summary, featured_image_url FROM match_reports ORDER BY published_at DESC'
+    )
+    .all();
+  reports = (res.results as typeof reports) ?? [];
+}
+---
+
+<BaseLayout title={`Match Reports | ${clubConfig.club.name}`}>
+  <div class="mb-6">
+    <h1 class="club-heading text-3xl font-bold" style="color: var(--club-primary);">
+      Match Reports
+    </h1>
+    <p class="text-sm text-neutral-600">Game recaps, tournament stories, and club news.</p>
+  </div>
+
+  {reports.length === 0 ? (
+    <div class="bg-white rounded-xl border border-neutral-200 p-6 text-sm text-neutral-500">
+      No match reports published yet.
+    </div>
+  ) : (
+    <div class="grid gap-6 md:grid-cols-2">
+      {reports.map((rep) => (
+        <a
+          href={`/reports/${rep.slug}`}
+          class="bg-white rounded-xl shadow-sm border border-neutral-200 overflow-hidden hover:shadow-md transition flex flex-col"
+        >
+          {rep.featured_image_url && (
+            <img
+              src={rep.featured_image_url}
+              alt={rep.title}
+              class="w-full h-48 object-cover"
+              loading="lazy"
+            />
+          )}
+          <div class="p-5 flex-1 flex flex-col">
+            <div class="text-xs text-neutral-500 mb-1">
+              {new Date(rep.published_at).toLocaleDateString([], { dateStyle: 'long' })}
+            </div>
+            <h2 class="font-bold text-lg mb-2">{rep.title}</h2>
+            {rep.summary && <p class="text-sm text-neutral-600 line-clamp-3">{rep.summary}</p>}
+          </div>
+        </a>
+      ))}
+    </div>
+  )}
+</BaseLayout>

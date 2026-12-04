@@ -1,0 +1,148 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { clubConfig } from '../../lib/clubConfig';
+
+const db = Astro.locals.runtime?.env?.DB;
+const selectedSeason = Astro.url.searchParams.get('season') || '';
+const selectedTeam = Astro.url.searchParams.get('team') || '';
+
+let seasons: Array<{ id: number; year: number; name: string }> = [];
+let clubTeams: Array<{ id: number; name: string }> = [];
+let events: Array<{
+  id: number;
+  slug: string;
+  title: string;
+  event_type: string;
+  start_time: string;
+  venue: string;
+  status: string;
+  runs_for: number | null;
+  runs_against: number | null;
+  team_name: string | null;
+}> = [];
+
+if (db) {
+  const sRes = await db.prepare('SELECT id, year, name FROM seasons ORDER BY year DESC').all();
+  seasons = (sRes.results as typeof seasons) ?? [];
+
+  const tRes = await db
+    .prepare('SELECT id, name FROM teams WHERE is_club_team = 1 ORDER BY name')
+    .all();
+  clubTeams = (tRes.results as typeof clubTeams) ?? [];
+
+  const clauses: string[] = [];
+  const binds: unknown[] = [];
+  if (selectedSeason) {
+    clauses.push('e.season_id = ?');
+    binds.push(Number(selectedSeason));
+  }
+  if (selectedTeam) {
+    clauses.push('e.team_id = ?');
+    binds.push(Number(selectedTeam));
+  }
+  const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+  const sql = `
+    SELECT e.id, e.slug, e.title, e.event_type, e.start_time, e.venue, e.status,
+           e.runs_for, e.runs_against, t.name AS team_name
+    FROM events e
+    LEFT JOIN teams t ON t.id = e.team_id
+    ${whereSql}
+    ORDER BY e.start_time DESC
+  `;
+  const evRes = await db.prepare(sql).bind(...binds).all();
+  events = (evRes.results as typeof events) ?? [];
+}
+---
+
+<BaseLayout title={`Fixtures & Results | ${clubConfig.club.name}`}>
+  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+    <div>
+      <h1 class="club-heading text-3xl font-bold" style="color: var(--club-primary);">
+        Fixtures &amp; Results
+      </h1>
+      <p class="text-sm text-neutral-600">All club matches, tournaments, and training sessions.</p>
+    </div>
+
+    <form method="GET" class="flex flex-wrap gap-2">
+      <select
+        name="season"
+        class="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+        onchange="this.form.submit()"
+      >
+        <option value="">All Seasons</option>
+        {seasons.map((s) => (
+          <option value={String(s.id)} selected={selectedSeason === String(s.id)}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+      <select
+        name="team"
+        class="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+        onchange="this.form.submit()"
+      >
+        <option value="">All Club Teams</option>
+        {clubTeams.map((t) => (
+          <option value={String(t.id)} selected={selectedTeam === String(t.id)}>
+            {t.name}
+          </option>
+        ))}
+      </select>
+    </form>
+  </div>
+
+  <div class="bg-white rounded-xl shadow-sm border border-neutral-200 overflow-hidden">
+    {events.length === 0 ? (
+      <p class="p-6 text-sm text-neutral-500">No fixtures match your filter.</p>
+    ) : (
+      <ul class="divide-y divide-neutral-200">
+        {events.map((ev) => (
+          <li class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-neutral-50">
+            <div>
+              <div class="flex items-center gap-2 mb-1">
+                <span class="text-xs font-bold uppercase px-2 py-0.5 rounded bg-neutral-100 text-neutral-700">
+                  {ev.event_type}
+                </span>
+                {ev.team_name && (
+                  <span class="text-xs text-neutral-500">{ev.team_name}</span>
+                )}
+              </div>
+              <a href={`/fixtures/${ev.slug}`} class="font-bold text-base hover:underline">
+                {ev.title}
+              </a>
+              <div class="text-xs text-neutral-500 mt-0.5">
+                {new Date(ev.start_time).toLocaleString([], {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                })}{' '}
+                · {ev.venue || 'Venue TBC'}
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3 shrink-0">
+              {ev.status === 'completed' && ev.runs_for !== null && ev.runs_against !== null ? (
+                <span
+                  class="px-3 py-1.5 rounded-lg text-white font-bold text-sm"
+                  style="background-color: var(--club-primary);"
+                >
+                  {ev.runs_for} - {ev.runs_against}
+                </span>
+              ) : (
+                <span class="px-3 py-1.5 rounded-lg bg-neutral-100 text-neutral-700 font-semibold text-xs uppercase">
+                  {ev.status}
+                </span>
+              )}
+              <a
+                href={`/fixtures/${ev.slug}`}
+                class="text-sm font-semibold underline"
+                style="color: var(--club-primary);"
+              >
+                Details
+              </a>
+            </div>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+</BaseLayout>

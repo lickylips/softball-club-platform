@@ -1,0 +1,37 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { clubConfig } from '../lib/clubConfig';
+import { renderMarkdown } from '../lib/markdown';
+
+const db = Astro.locals.runtime?.env?.DB;
+const { slug } = Astro.params;
+
+let page: { slug: string; title: string; body_markdown: string; updated_at: string } | null = null;
+
+if (db && slug) {
+  page = await db.prepare('SELECT * FROM pages WHERE slug = ?1').bind(slug).first();
+}
+
+if (!page) {
+  Astro.response.status = 404;
+}
+---
+
+<BaseLayout title={page ? `${page.title} | ${clubConfig.club.name}` : 'Page Not Found'}>
+  {!page ? (
+    <div class="max-w-xl mx-auto bg-white rounded-xl border border-neutral-200 p-8 text-center">
+      <h1 class="club-heading text-3xl font-bold mb-2">Page Not Found</h1>
+      <p class="text-sm text-neutral-600 mb-4">We couldn't find the page you were looking for.</p>
+      <a href="/" class="underline font-semibold" style="color: var(--club-primary);">
+        Return Home
+      </a>
+    </div>
+  ) : (
+    <article class="max-w-3xl mx-auto bg-white rounded-xl shadow-sm border border-neutral-200 p-6 sm:p-8">
+      <h1 class="club-heading text-3xl sm:text-4xl font-extrabold mb-6" style="color: var(--club-primary);">
+        {page.title}
+      </h1>
+      <div set:html={renderMarkdown(page.body_markdown)} />
+    </article>
+  )}
+</BaseLayout>

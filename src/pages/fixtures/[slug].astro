@@ -1,0 +1,220 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { clubConfig } from '../../lib/clubConfig';
+import { renderMarkdown } from '../../lib/markdown';
+
+const db = Astro.locals.runtime?.env?.DB;
+const { slug } = Astro.params;
+
+let event: {
+  id: number;
+  slug: string;
+  title: string;
+  event_type: string;
+  venue: string;
+  start_time: string;
+  status: string;
+  runs_for: number | null;
+  runs_against: number | null;
+  notes_markdown: string;
+  team_name: string | null;
+  opponent_name: string | null;
+} | null = null;
+
+let boxScores: Array<{
+  player_name: string;
+  player_slug: string;
+  team_name: string;
+  position: string;
+  started_on_bench: number;
+  ab: number;
+  r: number;
+  h: number;
+  rbi: number;
+  bb: number;
+  k: number;
+  hr: number;
+  ip: number;
+  p_k: number;
+  p_bb: number;
+}> = [];
+
+let linkedReport: { slug: string; title: string } | null = null;
+
+if (db && slug) {
+  event = await db
+    .prepare(
+      `SELECT e.*, t.name AS team_name, opp.name AS opponent_name
+       FROM events e
+       LEFT JOIN teams t ON t.id = e.team_id
+       LEFT JOIN teams opp ON opp.id = e.opponent_team_id
+       WHERE e.slug = ?1`
+    )
+    .bind(slug)
+    .first();
+
+  if (event) {
+    const bsRes = await db
+      .prepare(
+        `SELECT p.display_name AS player_name, p.slug AS player_slug, t.name AS team_name,
+                bs.position, bs.started_on_bench, bs.ab, bs.r, bs.h, bs.rbi, bs.bb, bs.k, bs.hr,
+                bs.ip, bs.p_k, bs.p_bb
+         FROM box_scores bs
+         JOIN players p ON p.id = bs.player_id
+         JOIN teams t ON t.id = bs.team_id
+         WHERE bs.event_id = ?1
+         ORDER BY bs.started_on_bench ASC, bs.id ASC`
+      )
+      .bind(event.id)
+      .all();
+    boxScores = (bsRes.results as typeof boxScores) ?? [];
+
+    linkedReport = await db
+      .prepare('SELECT slug, title FROM match_reports WHERE event_id = ?1 LIMIT 1')
+      .bind(event.id)
+      .first();
+  }
+}
+
+if (!event) {
+  Astro.response.status = 404;
+}
+
+const pitchers = boxScores.filter((b) => b.ip > 0 || b.p_k > 0);
+---
+
+<BaseLayout title={event ? `${event.title} | ${clubConfig.club.name}` : `Fixture Not Found`}>
+  {!event ? (
+    <div class="bg-white rounded-xl border border-neutral-200 p-8 text-center">
+      <h1 class="club-heading text-3xl font-bold mb-2">Fixture Not Found</h1>
+      <a href="/fixtures" class="underline" style="color: var(--club-primary);">
+        Back to Fixtures
+      </a>
+    </div>
+  ) : (
+    <div class="space-y-6">
+      <div
+        class="rounded-xl p-6 text-white shadow"
+        style="background: linear-gradient(135deg, var(--club-dark), var(--club-primary));"
+      >
+        <div class="text-xs uppercase font-bold tracking-wider mb-1" style="color: var(--club-accent);">
+          {event.event_type} · {event.status}
+        </div>
+        <h1 class="club-heading text-3xl sm:text-4xl font-extrabold mb-2">{event.title}</h1>
+        <p class="text-sm opacity-90">
+          {new Date(event.start_time).toLocaleString([], {
+            dateStyle: 'full',
+            timeStyle: 'short',
+          })}{' '}
+          · {event.venue || 'Venue TBC'}
+        </p>
+
+        {event.runs_for !== null && event.runs_against !== null && (
+          <div class="mt-4 inline-block px-4 py-2 rounded-lg font-extrabold text-xl text-neutral-900" style="background-color: var(--club-accent);">
+            Final Score: {event.runs_for} - {event.runs_against}
+          </div>
+        )}
+
+        {linkedReport && (
+          <div class="mt-4">
+            <a href={`/reports/${linkedReport.slug}`} class="underline text-sm font-semibold" style="color: var(--club-tint);">
+              Read Match Report: {linkedReport.title}
+            </a>
+          </div>
+        )}
+      </div>
+
+      {boxScores.length > 0 && (
+        <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+          <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
+            Batting Box Score
+          </h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead>
+                <tr class="border-b border-neutral-200 text-xs uppercase text-neutral-500">
+                  <th class="py-2">Player</th>
+                  <th class="py-2">Pos</th>
+                  <th class="py-2 text-right">AB</th>
+                  <th class="py-2 text-right">R</th>
+                  <th class="py-2 text-right">H</th>
+                  <th class="py-2 text-right">RBI</th>
+                  <th class="py-2 text-right">HR</th>
+                  <th class="py-2 text-right">BB</th>
+                  <th class="py-2 text-right">K</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-neutral-100">
+                {boxScores.map((b) => (
+                  <tr>
+                    <td class="py-2 font-medium">
+                      <a href={`/players/${b.player_slug}`} class="hover:underline">
+                        {b.player_name}
+                      </a>
+                      {b.started_on_bench === 1 && (
+                        <span class="ml-1.5 text-[10px] uppercase px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600">
+                          SUB
+                        </span>
+                      )}
+                    </td>
+                    <td class="py-2 text-neutral-600">{b.position || '-'}</td>
+                    <td class="py-2 text-right">{b.ab}</td>
+                    <td class="py-2 text-right">{b.r}</td>
+                    <td class="py-2 text-right font-bold">{b.h}</td>
+                    <td class="py-2 text-right">{b.rbi}</td>
+                    <td class="py-2 text-right">{b.hr}</td>
+                    <td class="py-2 text-right">{b.bb}</td>
+                    <td class="py-2 text-right">{b.k}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {pitchers.length > 0 && (
+        <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+          <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
+            Pitching
+          </h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead>
+                <tr class="border-b border-neutral-200 text-xs uppercase text-neutral-500">
+                  <th class="py-2">Pitcher</th>
+                  <th class="py-2 text-right">IP</th>
+                  <th class="py-2 text-right">K</th>
+                  <th class="py-2 text-right">BB</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-neutral-100">
+                {pitchers.map((p) => (
+                  <tr>
+                    <td class="py-2 font-medium">
+                      <a href={`/players/${p.player_slug}`} class="hover:underline">
+                        {p.player_name}
+                      </a>
+                    </td>
+                    <td class="py-2 text-right">{p.ip}</td>
+                    <td class="py-2 text-right">{p.p_k}</td>
+                    <td class="py-2 text-right">{p.p_bb}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {event.notes_markdown && (
+        <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+          <h2 class="club-heading text-2xl font-bold mb-2" style="color: var(--club-primary);">
+            Notes
+          </h2>
+          <div set:html={renderMarkdown(event.notes_markdown)} />
+        </section>
+      )}
+    </div>
+  )}
+</BaseLayout>

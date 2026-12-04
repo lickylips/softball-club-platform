@@ -6,6 +6,7 @@ const db = Astro.locals.runtime?.env?.DB;
 
 let recentEvents: Array<{
   id: number;
+  slug: string;
   title: string;
   start_time: string;
   venue: string;
@@ -14,8 +15,16 @@ let recentEvents: Array<{
   runs_against: number | null;
 }> = [];
 
+let latestReports: Array<{
+  slug: string;
+  title: string;
+  published_at: string;
+  summary: string;
+}> = [];
+
 let topBatters: Array<{
   display_name: string;
+  player_slug: string;
   team_name: string;
   games_played: number;
   ab: number;
@@ -30,14 +39,25 @@ if (db) {
   try {
     const evRes = await db
       .prepare(
-        'SELECT id, title, start_time, venue, status, runs_for, runs_against FROM events ORDER BY start_time DESC LIMIT 5'
+        'SELECT id, slug, title, start_time, venue, status, runs_for, runs_against FROM events ORDER BY start_time DESC LIMIT 6'
       )
       .all();
     recentEvents = (evRes.results as typeof recentEvents) ?? [];
 
+    const repRes = await db
+      .prepare(
+        'SELECT slug, title, published_at, summary FROM match_reports ORDER BY published_at DESC LIMIT 4'
+      )
+      .all();
+    latestReports = (repRes.results as typeof latestReports) ?? [];
+
     const statsRes = await db
       .prepare(
-        'SELECT display_name, team_name, games_played, ab, h, avg, obp FROM v_player_season_stats ORDER BY avg DESC, ab DESC LIMIT 8'
+        `SELECT display_name, player_slug, team_name, games_played, ab, h, avg, obp
+         FROM v_player_season_stats
+         WHERE ab >= 3
+         ORDER BY season_year DESC, obp DESC, ab DESC
+         LIMIT 8`
       )
       .all();
     topBatters = (statsRes.results as typeof topBatters) ?? [];
@@ -61,33 +81,43 @@ if (db) {
     <p class="text-lg opacity-90 max-w-2xl mb-6">{clubConfig.club.tagline}</p>
     <div class="flex flex-wrap gap-3">
       <a
-        href="/captain"
+        href="/fixtures"
         class="touch-target inline-flex items-center px-5 py-3 rounded-lg font-bold text-neutral-900"
         style="background-color: var(--club-accent);"
       >
-        Captain Dashboard
+        Fixtures &amp; Results
       </a>
       <a
-        href="/admin"
+        href="/stats"
         class="touch-target inline-flex items-center px-5 py-3 rounded-lg font-bold border border-white/40 hover:bg-white/10"
       >
-        Club Admin
+        Season Stats
+      </a>
+      <a
+        href="/join-us"
+        class="touch-target inline-flex items-center px-5 py-3 rounded-lg font-bold border border-white/40 hover:bg-white/10"
+      >
+        Join the Club
       </a>
     </div>
   </section>
 
   {dbError && (
     <div class="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-      <strong>Local D1 setup needed:</strong> Run <code>npm run db:migrate:local</code> and{' '}
-      <code>npm run db:seed:local</code> to populate sample fixtures and stats. ({dbError})
+      <strong>Local D1 setup needed:</strong> Run <code>npm run setup:club</code> to migrate and seed sample data. ({dbError})
     </div>
   )}
 
-  <div class="grid gap-6 md:grid-cols-2">
+  <div class="grid gap-6 lg:grid-cols-2 mb-8">
     <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
-      <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
-        Fixtures &amp; Results
-      </h2>
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="club-heading text-2xl font-bold" style="color: var(--club-primary);">
+          Recent Fixtures &amp; Results
+        </h2>
+        <a href="/fixtures" class="text-xs font-semibold underline" style="color: var(--club-primary);">
+          View all
+        </a>
+      </div>
       {recentEvents.length === 0 ? (
         <p class="text-sm text-neutral-500">No events loaded yet.</p>
       ) : (
@@ -95,12 +125,14 @@ if (db) {
           {recentEvents.map((ev) => (
             <li class="py-3 flex items-center justify-between gap-4">
               <div>
-                <div class="font-semibold">{ev.title}</div>
+                <a href={`/fixtures/${ev.slug}`} class="font-semibold hover:underline">
+                  {ev.title}
+                </a>
                 <div class="text-xs text-neutral-500">
                   {new Date(ev.start_time).toLocaleDateString()} · {ev.venue || 'TBC'}
                 </div>
               </div>
-              <div class="text-sm font-bold">
+              <div class="text-sm font-bold shrink-0">
                 {ev.status === 'completed' && ev.runs_for !== null && ev.runs_against !== null ? (
                   <span
                     class="px-2.5 py-1 rounded text-white"
@@ -121,9 +153,14 @@ if (db) {
     </section>
 
     <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
-      <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
-        Season Batting Leaders
-      </h2>
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="club-heading text-2xl font-bold" style="color: var(--club-primary);">
+          Season Batting Leaders
+        </h2>
+        <a href="/stats" class="text-xs font-semibold underline" style="color: var(--club-primary);">
+          Full leaderboard
+        </a>
+      </div>
       {topBatters.length === 0 ? (
         <p class="text-sm text-neutral-500">No box scores recorded yet.</p>
       ) : (
@@ -142,7 +179,12 @@ if (db) {
             <tbody class="divide-y divide-neutral-100">
               {topBatters.map((p) => (
                 <tr>
-                  <td class="py-2 font-medium">{p.display_name}</td>
+                  <td class="py-2 font-medium">
+                    <a href={`/players/${p.player_slug}`} class="hover:underline">
+                      {p.display_name}
+                    </a>
+                    <span class="block text-xs text-neutral-400">{p.team_name}</span>
+                  </td>
                   <td class="py-2 text-right">{p.games_played}</td>
                   <td class="py-2 text-right">{p.ab}</td>
                   <td class="py-2 text-right">{p.h}</td>
@@ -156,4 +198,33 @@ if (db) {
       )}
     </section>
   </div>
+
+  <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="club-heading text-2xl font-bold" style="color: var(--club-primary);">
+        Latest Match Reports
+      </h2>
+      <a href="/reports" class="text-xs font-semibold underline" style="color: var(--club-primary);">
+        All reports
+      </a>
+    </div>
+    {latestReports.length === 0 ? (
+      <p class="text-sm text-neutral-500">No match reports published yet.</p>
+    ) : (
+      <div class="grid gap-4 sm:grid-cols-2">
+        {latestReports.map((rep) => (
+          <a
+            href={`/reports/${rep.slug}`}
+            class="block rounded-lg border border-neutral-200 p-4 hover:border-neutral-400 transition"
+          >
+            <div class="text-xs text-neutral-500 mb-1">
+              {new Date(rep.published_at).toLocaleDateString()}
+            </div>
+            <div class="font-bold text-base mb-1">{rep.title}</div>
+            {rep.summary && <p class="text-sm text-neutral-600 line-clamp-2">{rep.summary}</p>}
+          </a>
+        ))}
+      </div>
+    )}
+  </section>
 </BaseLayout>

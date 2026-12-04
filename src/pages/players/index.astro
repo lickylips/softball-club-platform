@@ -1,0 +1,75 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { clubConfig } from '../../lib/clubConfig';
+
+const db = Astro.locals.runtime?.env?.DB;
+
+let players: Array<{
+  id: number;
+  slug: string;
+  display_name: string;
+  jersey_number: string;
+  preferred_positions: string;
+  photo_url: string;
+  is_active: number;
+}> = [];
+
+if (db) {
+  const res = await db
+    .prepare(
+      'SELECT id, slug, display_name, jersey_number, preferred_positions, photo_url, is_active FROM players WHERE is_active = 1 ORDER BY display_name ASC'
+    )
+    .all();
+  players = (res.results as typeof players) ?? [];
+}
+---
+
+<BaseLayout title={`Meet the Players | ${clubConfig.club.name}`}>
+  <div class="mb-6">
+    <h1 class="club-heading text-3xl font-bold" style="color: var(--club-primary);">
+      Meet the Players
+    </h1>
+    <p class="text-sm text-neutral-600">Active {clubConfig.club.name} squad roster.</p>
+  </div>
+
+  {players.length === 0 ? (
+    <div class="bg-white rounded-xl border border-neutral-200 p-6 text-sm text-neutral-500">
+      No active players found yet.
+    </div>
+  ) : (
+    <div class="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+      {players.map((p) => (
+        <a
+          href={`/players/${p.slug}`}
+          class="bg-white rounded-xl shadow-sm border border-neutral-200 p-4 flex items-center gap-4 hover:shadow-md transition"
+          style="border-left: 4px solid var(--club-primary);"
+        >
+          {p.photo_url ? (
+            <img
+              src={p.photo_url}
+              alt={p.display_name}
+              class="w-14 h-14 rounded-full object-cover border border-neutral-200 shrink-0"
+              loading="lazy"
+            />
+          ) : (
+            <div
+              class="w-14 h-14 rounded-full flex items-center justify-center font-extrabold text-white shrink-0"
+              style="background-color: var(--club-primary);"
+            >
+              {p.jersey_number ? `#${p.jersey_number}` : p.display_name.slice(0, 2).toUpperCase()}
+            </div>
+          )}
+          <div class="min-w-0">
+            <div class="font-bold truncate">{p.display_name}</div>
+            <div class="text-xs text-neutral-500">
+              {p.jersey_number ? `#${p.jersey_number}` : 'Squad Player'}
+            </div>
+            {p.preferred_positions && (
+              <div class="text-xs text-neutral-600 truncate mt-0.5">{p.preferred_positions}</div>
+            )}
+          </div>
+        </a>
+      ))}
+    </div>
+  )}
+</BaseLayout>

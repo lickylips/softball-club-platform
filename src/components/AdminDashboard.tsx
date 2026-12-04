@@ -1,0 +1,582 @@
+import React, { useEffect, useState } from 'react';
+import { Calendar, Users, ClipboardList, FileText, Plus, Save } from 'lucide-react';
+
+interface Season {
+  id: number;
+  year: number;
+  name: string;
+}
+
+interface Team {
+  id: number;
+  name: string;
+  is_club_team: number;
+}
+
+interface Player {
+  id: number;
+  display_name: string;
+  first_name: string;
+  last_name: string;
+  jersey_number: string;
+  ball_size: '' | '11' | '12';
+  gender: '' | 'M' | 'F';
+  preferred_positions: string;
+  is_active: number;
+}
+
+interface ClubEvent {
+  id: number;
+  slug: string;
+  title: string;
+  event_type: string;
+  season_id: number | null;
+  team_id: number | null;
+  opponent_team_id: number | null;
+  venue: string;
+  start_time: string;
+  status: string;
+  runs_for: number | null;
+  runs_against: number | null;
+}
+
+interface MatchReport {
+  id: number;
+  event_id: number | null;
+  slug: string;
+  title: string;
+  published_at: string;
+  summary: string;
+}
+
+interface BoxScoreRow {
+  player_id: number;
+  position: string;
+  started_on_bench: number;
+  ab: number;
+  r: number;
+  h: number;
+  rbi: number;
+  hr: number;
+  bb: number;
+  k: number;
+  ip: number;
+  p_k: number;
+  p_bb: number;
+}
+
+type Tab = 'fixtures' | 'roster' | 'boxscores' | 'reports';
+
+export default function AdminDashboard({ userEmail }: { userEmail: string }) {
+  const [tab, setTab] = useState<Tab>('fixtures');
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState('');
+
+  const [seasons, setSeasons] = useState<Season[]>([]);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [events, setEvents] = useState<ClubEvent[]>([]);
+  const [reports, setReports] = useState<MatchReport[]>([]);
+
+  // Fixture form
+  const [evTitle, setEvTitle] = useState('');
+  const [evType, setEvType] = useState('match');
+  const [evTeamId, setEvTeamId] = useState('');
+  const [evVenue, setEvVenue] = useState('');
+  const [evStart, setEvStart] = useState(new Date().toISOString().slice(0, 16));
+  const [evStatus, setEvStatus] = useState('scheduled');
+  const [evRunsFor, setEvRunsFor] = useState('');
+  const [evRunsAgainst, setEvRunsAgainst] = useState('');
+
+  // Player form
+  const [plFirst, setPlFirst] = useState('');
+  const [plLast, setPlLast] = useState('');
+  const [plJersey, setPlJersey] = useState('');
+  const [plBallSize, setPlBallSize] = useState<'' | '11' | '12'>('12');
+  const [plGender, setPlGender] = useState<'' | 'M' | 'F'>('M');
+  const [plPositions, setPlPositions] = useState('');
+
+  // Box score editor
+  const [selectedEventId, setSelectedEventId] = useState('');
+  const [boxRows, setBoxRows] = useState<BoxScoreRow[]>([]);
+
+  // Report form
+  const [repTitle, setRepTitle] = useState('');
+  const [repEventId, setRepEventId] = useState('');
+  const [repSummary, setRepSummary] = useState('');
+  const [repBody, setRepBody] = useState('');
+
+  const loadAll = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/admin/bootstrap');
+      if (!res.ok) throw new Error('Failed to load admin data');
+      const data = await res.json();
+      setSeasons(data.seasons || []);
+      setTeams(data.teams || []);
+      setPlayers(data.players || []);
+      setEvents(data.events || []);
+      setReports(data.reports || []);
+      const firstClubTeam = (data.teams || []).find((t: Team) => t.is_club_team === 1);
+      if (firstClubTeam && !evTeamId) setEvTeamId(String(firstClubTeam.id));
+      if ((data.events || []).length > 0 && !selectedEventId) {
+        setSelectedEventId(String(data.events[0].id));
+      }
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Load error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  useEffect(() => {
+    if (!selectedEventId) return;
+    fetch(`/api/admin/box-scores?event_id=${selectedEventId}`)
+      .then((r) => r.json())
+      .then((d) => setBoxRows(d.rows || []))
+      .catch(() => setBoxRows([]));
+  }, [selectedEventId]);
+
+  const flash = (msg: string) => {
+    setNotice(msg);
+    setTimeout(() => setNotice(''), 4000);
+  };
+
+  const handleCreateEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch('/api/admin/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: evTitle,
+        event_type: evType,
+        season_id: seasons[0]?.id ?? null,
+        team_id: evTeamId ? Number(evTeamId) : null,
+        venue: evVenue,
+        start_time: evStart,
+        status: evStatus,
+        runs_for: evRunsFor !== '' ? Number(evRunsFor) : null,
+        runs_against: evRunsAgainst !== '' ? Number(evRunsAgainst) : null,
+      }),
+    });
+    if (res.ok) {
+      setEvTitle('');
+      setEvRunsFor('');
+      setEvRunsAgainst('');
+      flash('Fixture saved!');
+      await loadAll();
+    } else {
+      flash('Error saving fixture');
+    }
+  };
+
+  const handleCreatePlayer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch('/api/admin/players', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        first_name: plFirst,
+        last_name: plLast,
+        jersey_number: plJersey,
+        ball_size: plBallSize,
+        gender: plGender,
+        preferred_positions: plPositions,
+        is_active: 1,
+      }),
+    });
+    if (res.ok) {
+      setPlFirst('');
+      setPlLast('');
+      setPlJersey('');
+      setPlPositions('');
+      flash('Player added to roster!');
+      await loadAll();
+    } else {
+      flash('Error saving player');
+    }
+  };
+
+  const addBoxRow = () => {
+    if (players.length === 0) return;
+    const used = new Set(boxRows.map((r) => r.player_id));
+    const nextPlayer = players.find((p) => !used.has(p.id)) || players[0];
+    setBoxRows([
+      ...boxRows,
+      {
+        player_id: nextPlayer.id,
+        position: '',
+        started_on_bench: 0,
+        ab: 0,
+        r: 0,
+        h: 0,
+        rbi: 0,
+        hr: 0,
+        bb: 0,
+        k: 0,
+        ip: 0,
+        p_k: 0,
+        p_bb: 0,
+      },
+    ]);
+  };
+
+  const updateBoxRow = (idx: number, field: keyof BoxScoreRow, value: string | number) => {
+    setBoxRows((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row))
+    );
+  };
+
+  const saveBoxScores = async () => {
+    const ev = events.find((e) => String(e.id) === selectedEventId);
+    const clubTeamId = ev?.team_id || teams.find((t) => t.is_club_team === 1)?.id || 1;
+    const res = await fetch('/api/admin/box-scores', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        event_id: Number(selectedEventId),
+        team_id: clubTeamId,
+        rows: boxRows,
+      }),
+    });
+    if (res.ok) {
+      flash('Box scores saved and season stats updated!');
+    } else {
+      flash('Error saving box scores');
+    }
+  };
+
+  const handlePublishReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch('/api/admin/reports', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: repTitle,
+        event_id: repEventId ? Number(repEventId) : null,
+        summary: repSummary,
+        body_markdown: repBody,
+        author: userEmail,
+      }),
+    });
+    if (res.ok) {
+      setRepTitle('');
+      setRepSummary('');
+      setRepBody('');
+      flash('Match report published!');
+      await loadAll();
+    } else {
+      flash('Error publishing report');
+    }
+  };
+
+  const tabClass = (t: Tab) =>
+    `touch-target inline-flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition ${
+      tab === t
+        ? 'text-neutral-900 shadow-sm'
+        : 'bg-white text-neutral-700 border border-neutral-200 hover:bg-neutral-50'
+    }`;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="club-heading text-3xl font-bold" style={{ color: 'var(--club-primary)' }}>
+            Club Admin Dashboard
+          </h1>
+          <p className="text-xs text-neutral-500">Signed in as {userEmail}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setTab('fixtures')}
+            className={tabClass('fixtures')}
+            style={tab === 'fixtures' ? { backgroundColor: 'var(--club-accent)' } : undefined}
+          >
+            <Calendar size={16} /> Fixtures
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('roster')}
+            className={tabClass('roster')}
+            style={tab === 'roster' ? { backgroundColor: 'var(--club-accent)' } : undefined}
+          >
+            <Users size={16} /> Roster
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('boxscores')}
+            className={tabClass('boxscores')}
+            style={tab === 'boxscores' ? { backgroundColor: 'var(--club-accent)' } : undefined}
+          >
+            <ClipboardList size={16} /> Box Scores
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('reports')}
+            className={tabClass('reports')}
+            style={tab === 'reports' ? { backgroundColor: 'var(--club-accent)' } : undefined}
+          >
+            <FileText size={16} /> Reports
+          </button>
+        </div>
+      </div>
+
+      {notice && (
+        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+          {notice}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="bg-white rounded-xl border border-neutral-200 p-6 text-sm text-neutral-500">
+          Loading club database...
+        </div>
+      ) : (
+        <>
+          {tab === 'fixtures' && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <form onSubmit={handleCreateEvent} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                  Add Fixture or Training
+                </h2>
+                <input
+                  required
+                  value={evTitle}
+                  onChange={(e) => setEvTitle(e.target.value)}
+                  placeholder="Title (e.g. Dragons Green vs Ashbourne Comets)"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+                <div className="grid grid-cols-2 gap-3">
+                  <select value={evType} onChange={(e) => setEvType(e.target.value)} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                    <option value="match">Match</option>
+                    <option value="training">Training</option>
+                    <option value="tournament">Tournament</option>
+                  </select>
+                  <select value={evTeamId} onChange={(e) => setEvTeamId(e.target.value)} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                    {teams.filter((t) => t.is_club_team === 1).map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    value={evVenue}
+                    onChange={(e) => setEvVenue(e.target.value)}
+                    placeholder="Venue"
+                    className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="datetime-local"
+                    required
+                    value={evStart}
+                    onChange={(e) => setEvStart(e.target.value)}
+                    className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <select value={evStatus} onChange={(e) => setEvStatus(e.target.value)} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                    <option value="scheduled">Scheduled</option>
+                    <option value="completed">Completed</option>
+                    <option value="postponed">Postponed</option>
+                  </select>
+                  <input type="number" value={evRunsFor} onChange={(e) => setEvRunsFor(e.target.value)} placeholder="Runs For" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                  <input type="number" value={evRunsAgainst} onChange={(e) => setEvRunsAgainst(e.target.value)} placeholder="Runs Against" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                </div>
+                <button type="submit" className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2" style={{ backgroundColor: 'var(--club-primary)' }}>
+                  <Plus size={16} /> Save Fixture
+                </button>
+              </form>
+
+              <div className="bg-white rounded-xl border border-neutral-200 p-6">
+                <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
+                  Recent Events ({events.length})
+                </h2>
+                <ul className="divide-y divide-neutral-200 max-h-96 overflow-y-auto text-sm">
+                  {events.map((ev) => (
+                    <li key={ev.id} className="py-2.5 flex justify-between gap-2">
+                      <div>
+                        <div className="font-semibold">{ev.title}</div>
+                        <div className="text-xs text-neutral-500">{ev.start_time.slice(0, 10)} · {ev.venue || 'TBC'}</div>
+                      </div>
+                      <span className="text-xs uppercase font-bold text-neutral-600">{ev.status}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {tab === 'roster' && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <form onSubmit={handleCreatePlayer} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                  Add Player
+                </h2>
+                <div className="grid grid-cols-2 gap-3">
+                  <input required value={plFirst} onChange={(e) => setPlFirst(e.target.value)} placeholder="First Name" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                  <input value={plLast} onChange={(e) => setPlLast(e.target.value)} placeholder="Last Name" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <input value={plJersey} onChange={(e) => setPlJersey(e.target.value)} placeholder="Jersey #" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                  <select value={plGender} onChange={(e) => setPlGender(e.target.value as '' | 'M' | 'F')} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                    <option value="M">Male (M)</option>
+                    <option value="F">Female (F)</option>
+                    <option value="">Unspecified</option>
+                  </select>
+                  <select value={plBallSize} onChange={(e) => setPlBallSize(e.target.value as '' | '11' | '12')} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                    <option value="12">12" Ball</option>
+                    <option value="11">11" Ball</option>
+                    <option value="">Unspecified</option>
+                  </select>
+                </div>
+                <input value={plPositions} onChange={(e) => setPlPositions(e.target.value)} placeholder="Preferred Positions (e.g. SS, 2B, CF)" className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                <button type="submit" className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2" style={{ backgroundColor: 'var(--club-primary)' }}>
+                  <Plus size={16} /> Add to Squad
+                </button>
+              </form>
+
+              <div className="bg-white rounded-xl border border-neutral-200 p-6">
+                <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
+                  Squad Roster ({players.length})
+                </h2>
+                <ul className="divide-y divide-neutral-200 max-h-96 overflow-y-auto text-sm">
+                  {players.map((p) => (
+                    <li key={p.id} className="py-2 flex justify-between">
+                      <span className="font-medium">
+                        {p.display_name} {p.jersey_number ? `#${p.jersey_number}` : ''}
+                      </span>
+                      <span className="text-xs text-neutral-500">
+                        {p.gender || '-'} · {p.ball_size ? `${p.ball_size}"` : '-'} · {p.preferred_positions || 'Any'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {tab === 'boxscores' && (
+            <div className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                  Post-Game Box Score Editor
+                </h2>
+                <select value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                  {events.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.start_time.slice(0, 10)} - {ev.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead>
+                    <tr className="border-b border-neutral-200 uppercase text-neutral-500">
+                      <th className="py-2">Player</th>
+                      <th className="py-2">Pos</th>
+                      <th className="py-2">Sub</th>
+                      <th className="py-2">AB</th>
+                      <th className="py-2">R</th>
+                      <th className="py-2">H</th>
+                      <th className="py-2">RBI</th>
+                      <th className="py-2">HR</th>
+                      <th className="py-2">BB</th>
+                      <th className="py-2">K</th>
+                      <th className="py-2">IP</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-100">
+                    {boxRows.map((row, idx) => (
+                      <tr key={idx}>
+                        <td className="py-1.5 pr-2">
+                          <select
+                            value={row.player_id}
+                            onChange={(e) => updateBoxRow(idx, 'player_id', Number(e.target.value))}
+                            className="rounded border border-neutral-300 px-2 py-1"
+                          >
+                            {players.map((p) => (
+                              <option key={p.id} value={p.id}>{p.display_name}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="py-1.5 pr-2">
+                          <input value={row.position} onChange={(e) => updateBoxRow(idx, 'position', e.target.value)} className="w-14 rounded border border-neutral-300 px-1.5 py-1" />
+                        </td>
+                        <td className="py-1.5 pr-2">
+                          <input type="checkbox" checked={row.started_on_bench === 1} onChange={(e) => updateBoxRow(idx, 'started_on_bench', e.target.checked ? 1 : 0)} />
+                        </td>
+                        {(['ab', 'r', 'h', 'rbi', 'hr', 'bb', 'k', 'ip'] as const).map((field) => (
+                          <td key={field} className="py-1.5 pr-1">
+                            <input
+                              type="number"
+                              step={field === 'ip' ? '0.1' : '1'}
+                              value={row[field]}
+                              onChange={(e) => updateBoxRow(idx, field, Number(e.target.value))}
+                              className="w-12 rounded border border-neutral-300 px-1.5 py-1"
+                            />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex gap-3">
+                <button type="button" onClick={addBoxRow} className="touch-target px-4 py-2 rounded-lg border border-neutral-300 text-sm font-semibold inline-flex items-center gap-1.5">
+                  <Plus size={16} /> Add Player Row
+                </button>
+                <button type="button" onClick={saveBoxScores} className="touch-target px-5 py-2 rounded-lg text-white font-bold text-sm inline-flex items-center gap-1.5" style={{ backgroundColor: 'var(--club-primary)' }}>
+                  <Save size={16} /> Save Box Scores
+                </button>
+              </div>
+            </div>
+          )}
+
+          {tab === 'reports' && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <form onSubmit={handlePublishReport} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                  Publish Match Report
+                </h2>
+                <input required value={repTitle} onChange={(e) => setRepTitle(e.target.value)} placeholder="Headline" className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                <select value={repEventId} onChange={(e) => setRepEventId(e.target.value)} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                  <option value="">Link to fixture (optional)</option>
+                  {events.map((ev) => (
+                    <option key={ev.id} value={ev.id}>{ev.start_time.slice(0, 10)} - {ev.title}</option>
+                  ))}
+                </select>
+                <input value={repSummary} onChange={(e) => setRepSummary(e.target.value)} placeholder="Short summary" className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                <textarea required rows={8} value={repBody} onChange={(e) => setRepBody(e.target.value)} placeholder="Write match report in Markdown..." className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm font-mono" />
+                <button type="submit" className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2" style={{ backgroundColor: 'var(--club-primary)' }}>
+                  <Save size={16} /> Publish Report
+                </button>
+              </form>
+
+              <div className="bg-white rounded-xl border border-neutral-200 p-6">
+                <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
+                  Published Reports ({reports.length})
+                </h2>
+                <ul className="divide-y divide-neutral-200 max-h-96 overflow-y-auto text-sm">
+                  {reports.map((r) => (
+                    <li key={r.id} className="py-2.5">
+                      <a href={`/reports/${r.slug}`} className="font-semibold hover:underline">{r.title}</a>
+                      <div className="text-xs text-neutral-500">{r.published_at.slice(0, 10)}</div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
