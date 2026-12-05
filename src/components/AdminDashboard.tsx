@@ -143,7 +143,8 @@ export default function AdminDashboard({
   const [evIsHome, setEvIsHome] = useState<1 | 0>(1);
   const [evVenueId, setEvVenueId] = useState('');
   const [evVenue, setEvVenue] = useState('');
-  const [evStart, setEvStart] = useState(new Date().toISOString().slice(0, 16));
+  const [evDate, setEvDate] = useState(new Date().toISOString().slice(0, 10));
+  const [evTime, setEvTime] = useState('19:00');
   const [evStatus, setEvStatus] = useState('scheduled');
   const [evRunsFor, setEvRunsFor] = useState('');
   const [evRunsAgainst, setEvRunsAgainst] = useState('');
@@ -301,7 +302,8 @@ export default function AdminDashboard({
     setEvIsHome(1);
     setEvVenueId('');
     setEvVenue('');
-    setEvStart(new Date().toISOString().slice(0, 16));
+    setEvDate(new Date().toISOString().slice(0, 10));
+    setEvTime('19:00');
     setEvStatus('scheduled');
     setEvRunsFor('');
     setEvRunsAgainst('');
@@ -318,7 +320,8 @@ export default function AdminDashboard({
     setEvIsHome(ev.is_home === 0 ? 0 : 1);
     setEvVenueId(ev.venue_id ? String(ev.venue_id) : '');
     setEvVenue(ev.venue || '');
-    setEvStart(ev.start_time ? ev.start_time.slice(0, 16).replace(' ', 'T') : new Date().toISOString().slice(0, 16));
+    setEvDate(ev.start_time ? ev.start_time.slice(0, 10) : new Date().toISOString().slice(0, 10));
+    setEvTime(ev.start_time && ev.start_time.length >= 16 ? ev.start_time.slice(11, 16) : '19:00');
     setEvStatus(ev.status || 'scheduled');
     setEvRunsFor(ev.runs_for !== null && ev.runs_for !== undefined ? String(ev.runs_for) : '');
     setEvRunsAgainst(ev.runs_against !== null && ev.runs_against !== undefined ? String(ev.runs_against) : '');
@@ -355,7 +358,7 @@ export default function AdminDashboard({
         is_home: evIsHome,
         venue_id: evVenueId ? Number(evVenueId) : null,
         venue: evVenue,
-        start_time: evStart,
+        start_time: `${evDate.trim()}T${(evTime || '19:00').trim()}`,
         status: evStatus,
         runs_for: evRunsFor !== '' ? Number(evRunsFor) : null,
         runs_against: evRunsAgainst !== '' ? Number(evRunsAgainst) : null,
@@ -956,15 +959,30 @@ export default function AdminDashboard({
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
-                      Date &amp; First Pitch
+                      Date (YYYY-MM-DD) &amp; Time (24h)
                     </label>
-                    <input
-                      type="datetime-local"
-                      required
-                      value={evStart}
-                      onChange={(e) => setEvStart(e.target.value)}
-                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                    />
+                    <div className="grid grid-cols-5 gap-2">
+                      <input
+                        type="text"
+                        required
+                        pattern="\d{4}-\d{2}-\d{2}"
+                        title="Use YYYY-MM-DD format (e.g. 2027-01-25)"
+                        value={evDate}
+                        onChange={(e) => setEvDate(e.target.value)}
+                        placeholder="YYYY-MM-DD"
+                        className="col-span-3 rounded-lg border border-neutral-300 px-3 py-2 text-sm font-mono"
+                      />
+                      <input
+                        type="text"
+                        required
+                        pattern="\d{2}:\d{2}"
+                        title="Use 24-hour HH:MM format (e.g. 19:00)"
+                        value={evTime}
+                        onChange={(e) => setEvTime(e.target.value)}
+                        placeholder="19:00"
+                        className="col-span-2 rounded-lg border border-neutral-300 px-3 py-2 text-sm font-mono"
+                      />
+                    </div>
                   </div>
                 </div>
 

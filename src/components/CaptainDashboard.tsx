@@ -76,7 +76,8 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
 
   // Quick-create training session form
   const [trTitle, setTrTitle] = useState('Club Training');
-  const [trStart, setTrStart] = useState(new Date().toISOString().slice(0, 16));
+  const [trDate, setTrDate] = useState(new Date().toISOString().slice(0, 10));
+  const [trTime, setTrTime] = useState('19:00');
   const [trVenueId, setTrVenueId] = useState('');
   const [creatingTraining, setCreatingTraining] = useState(false);
 
@@ -340,7 +341,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
 
   const handleCreateTraining = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!trStart) return;
+    if (!trDate) return;
     setCreatingTraining(true);
     try {
       const res = await fetch('/api/captain/training', {
@@ -349,7 +350,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
         body: JSON.stringify({
           action: 'create_session',
           title: trTitle || 'Club Training',
-          start_time: trStart,
+          start_time: `${trDate.trim()}T${(trTime || '19:00').trim()}`,
           venue_id: trVenueId ? Number(trVenueId) : null,
         }),
       });
@@ -779,14 +780,31 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">Date &amp; Time</label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={trStart}
-                  onChange={(e) => setTrStart(e.target.value)}
-                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                />
+                <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
+                  Date (YYYY-MM-DD) &amp; Time
+                </label>
+                <div className="grid grid-cols-5 gap-1.5">
+                  <input
+                    type="text"
+                    required
+                    pattern="\d{4}-\d{2}-\d{2}"
+                    title="Use YYYY-MM-DD format (e.g. 2027-01-25)"
+                    value={trDate}
+                    onChange={(e) => setTrDate(e.target.value)}
+                    placeholder="YYYY-MM-DD"
+                    className="col-span-3 rounded-lg border border-neutral-300 px-2.5 py-2 text-sm font-mono"
+                  />
+                  <input
+                    type="text"
+                    required
+                    pattern="\d{2}:\d{2}"
+                    title="Use 24-hour HH:MM format (e.g. 19:00)"
+                    value={trTime}
+                    onChange={(e) => setTrTime(e.target.value)}
+                    placeholder="19:00"
+                    className="col-span-2 rounded-lg border border-neutral-300 px-2.5 py-2 text-sm font-mono"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">Venue</label>
