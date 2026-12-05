@@ -28,6 +28,7 @@ interface RsvpRow {
   ball_size: string;
   status: 'in' | 'out' | 'maybe';
   note: string;
+  team_name?: string | null;
 }
 
 interface PublishedLineup {
@@ -51,6 +52,7 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
   const [events, setEvents] = useState<EventItem[]>([]);
   const [selectedEventId, setSelectedEventId] = useState(initialEventId || '');
   const [players, setPlayers] = useState<PlayerItem[]>([]);
+  const [clubTeams, setClubTeams] = useState<Array<{ id: number; name: string }>>([]);
   const [rsvps, setRsvps] = useState<RsvpRow[]>([]);
   const [publishedLineup, setPublishedLineup] = useState<PublishedLineup | null>(null);
   const [requireJoinCode, setRequireJoinCode] = useState(false);
@@ -78,6 +80,7 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
       setSelectedEventId(String(data.selectedEventId));
     }
     setPlayers(data.players || []);
+    setClubTeams(data.clubTeams || []);
     setRsvps(data.rsvps || []);
     setPublishedLineup(data.publishedLineup || null);
     setRequireJoinCode(Boolean(data.requireJoinCode));
@@ -129,6 +132,20 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
   const inSmallBall = inList.filter((r) => r.ball_size === '11' || (!r.ball_size && r.gender === 'F')).length;
   const currentRsvp = rsvps.find((r) => String(r.player_id) === myPlayerId);
   const selectedEvent = events.find((ev) => String(ev.id) === selectedEventId);
+
+  const shortTeamLabel = (fullName: string) => {
+    const words = fullName.trim().split(/\s+/);
+    return words.length > 1 ? words[words.length - 1] : fullName;
+  };
+
+  const trainingTeamCounts =
+    selectedEvent?.event_type === 'training' && clubTeams.length > 0
+      ? clubTeams.map((t) => ({
+          name: t.name,
+          label: shortTeamLabel(t.name),
+          count: inList.filter((r) => r.team_name === t.name).length,
+        }))
+      : [];
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -274,10 +291,23 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
           <h2 className="club-heading text-xl font-bold flex items-center gap-2" style={{ color: 'var(--club-primary)' }}>
             <Users size={18} /> Squad Availability
           </h2>
-          <div className="flex gap-2 text-xs font-bold">
+          <div className="flex flex-wrap gap-2 text-xs font-bold">
             <span className="px-2.5 py-1 rounded bg-emerald-100 text-emerald-900">
               In: {inList.length} ({inBigBall}x12&quot; / {inSmallBall}x11&quot;)
             </span>
+            {trainingTeamCounts.map((tc) => (
+              <span
+                key={tc.name}
+                className="px-2.5 py-1 rounded"
+                style={
+                  tc.label.toLowerCase().includes('gold')
+                    ? { backgroundColor: '#fef3c7', color: '#92400e' }
+                    : { backgroundColor: 'var(--club-tint)', color: 'var(--club-dark)' }
+                }
+              >
+                {tc.label}: {tc.count}
+              </span>
+            ))}
             <span className="px-2.5 py-1 rounded bg-amber-100 text-amber-900">Maybe: {maybeList.length}</span>
             <span className="px-2.5 py-1 rounded bg-neutral-100 text-neutral-700">Out: {outList.length}</span>
           </div>
@@ -293,6 +323,9 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
                 className="px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-950"
               >
                 {r.display_name}
+                {selectedEvent?.event_type === 'training' && r.team_name
+                  ? ` · ${shortTeamLabel(r.team_name)}`
+                  : ''}
                 {r.note ? ` (${r.note})` : ''}
               </span>
             ))}

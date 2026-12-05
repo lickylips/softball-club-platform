@@ -36,11 +36,14 @@ export const GET: APIRoute = async ({ locals, url }) => {
   const events = (eventsRes.results as Array<{ id: number }>) ?? [];
   const selectedEventId = eventIdParam ? Number(eventIdParam) : events[0]?.id ?? null;
 
-  const playersRes = await db
-    .prepare(
-      'SELECT id, display_name, jersey_number, gender, ball_size FROM players WHERE is_active = 1 ORDER BY display_name ASC'
-    )
-    .all();
+  const [playersRes, clubTeamsRes] = await Promise.all([
+    db
+      .prepare(
+        'SELECT id, display_name, jersey_number, gender, ball_size FROM players WHERE is_active = 1 ORDER BY display_name ASC'
+      )
+      .all(),
+    db.prepare('SELECT id, name FROM teams WHERE is_club_team = 1 ORDER BY name ASC').all(),
+  ]);
 
   let rsvps: unknown[] = [];
   let publishedLineup: unknown = null;
@@ -48,9 +51,32 @@ export const GET: APIRoute = async ({ locals, url }) => {
   if (selectedEventId) {
     const rsvpRes = await db
       .prepare(
-        `SELECT r.player_id, p.display_name, p.gender, p.ball_size, r.status, r.note, r.updated_at
+        `WITH player_teams AS (
+           SELECT tr.player_id, s.year AS season_year, t.name AS team_name,
+                  CASE WHEN tr.role IN ('exemption', 'visitor') THEN 0 ELSE 1000 END AS weight
+           FROM team_rosters tr
+           JOIN seasons s ON s.id = tr.season_id
+           JOIN teams t ON t.id = tr.team_id
+           WHERE t.is_club_team = 1
+           UNION ALL
+           SELECT bs.player_id, s.year AS season_year, t.name AS team_name, COUNT(DISTINCT bs.event_id) AS weight
+           FROM box_scores bs
+           JOIN events e ON e.id = bs.event_id
+           JOIN seasons s ON s.id = e.season_id
+           JOIN teams t ON t.id = bs.team_id
+           WHERE t.is_club_team = 1
+           GROUP BY bs.player_id, s.year, t.id
+         ),
+         ranked AS (
+           SELECT player_id, team_name,
+                  ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY season_year DESC, weight DESC, team_name ASC) AS rn
+           FROM player_teams
+         )
+         SELECT r.player_id, p.display_name, p.gender, p.ball_size, r.status, r.note, r.updated_at,
+                rk.team_name AS team_name
          FROM rsvps r
          JOIN players p ON p.id = r.player_id
+         LEFT JOIN ranked rk ON rk.player_id = p.id AND rk.rn = 1
          WHERE r.event_id = ?1
          ORDER BY p.display_name ASC`
       )
@@ -84,6 +110,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       events,
       selectedEventId,
       players: playersRes.results ?? [],
+      clubTeams: clubTeamsRes.results ?? [],
       rsvps,
       publishedLineup,
       requireJoinCode: Boolean(clubConfig.rsvp?.requireJoinCode),
