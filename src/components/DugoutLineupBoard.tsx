@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { normalizePosition } from '../lib/leinsterRules';
 
@@ -10,6 +10,7 @@ export interface BoardSlot {
   ball_size?: string;
   role: 'starter' | 'eh' | 'bench' | string;
   fielding_position?: string;
+  swap_position?: string;
 }
 
 interface Props {
@@ -56,6 +57,7 @@ export default function DugoutLineupBoard({
   accentColor = '#FFD700',
 }: Props) {
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const [phase, setPhase] = useState<'start' | 'swap'>('start');
 
   const activeBatters = battingOrder.filter((s) => s.role !== 'bench');
   const benchPlayers = [
@@ -63,12 +65,21 @@ export default function DugoutLineupBoard({
     ...bench,
   ];
 
+  const hasSwaps = activeBatters.some((s) => Boolean(normalizePosition(s.swap_position)));
+  const activePhase = hasSwaps ? phase : 'start';
+  const getActivePos = (slot: BoardSlot) => {
+    if (activePhase === 'swap') {
+      return normalizePosition(slot.swap_position) || normalizePosition(slot.fielding_position);
+    }
+    return normalizePosition(slot.fielding_position);
+  };
+
   // Map defensive positions -> player(s)
   const fieldMap = new Map<string, BoardSlot>();
   const extraHitters: BoardSlot[] = [];
 
   for (const slot of activeBatters) {
-    const pos = normalizePosition(slot.fielding_position);
+    const pos = getActivePos(slot);
     if (!pos) continue;
     if (EXTRA_HITTER_SET.has(pos)) {
       extraHitters.push(slot);
@@ -111,13 +122,21 @@ export default function DugoutLineupBoard({
         const pngUrl = canvas.toDataURL('image/png');
         const a = document.createElement('a');
         a.href = pngUrl;
-        a.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-lineup-board.png`;
+        const suffix = activePhase === 'swap' ? '-2nd-half-swap' : '';
+        a.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}${suffix}-lineup-board.png`;
         a.click();
       }
       URL.revokeObjectURL(url);
     };
     img.src = url;
   };
+
+  const displaySubtitle =
+    activePhase === 'swap'
+      ? `${subtitle ? `${subtitle} · ` : ''}2ND HALF / SWAP DEFENSE`
+      : hasSwaps
+        ? `${subtitle ? `${subtitle} · ` : ''}STARTING DEFENSE`
+        : subtitle;
 
   return (
     <div className="space-y-3">
@@ -130,14 +149,38 @@ export default function DugoutLineupBoard({
             Live visual clipboard of batting order, defensive positions, Extra Hitters (DH/EH), and Bench.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleDownloadPng}
-          className="print:hidden touch-target px-3.5 py-2 rounded-lg text-xs font-bold text-white inline-flex items-center gap-1.5 hover:opacity-90"
-          style={{ backgroundColor: 'var(--club-primary)' }}
-        >
-          <Download size={14} /> Download PNG (WhatsApp)
-        </button>
+        <div className="print:hidden flex flex-wrap items-center gap-2">
+          {hasSwaps && (
+            <div className="inline-flex rounded-lg border border-neutral-300 bg-neutral-100 p-0.5 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setPhase('start')}
+                className={`px-2.5 py-1.5 rounded-md transition ${
+                  activePhase === 'start' ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-600 hover:text-neutral-900'
+                }`}
+              >
+                Start (Inn 1-3)
+              </button>
+              <button
+                type="button"
+                onClick={() => setPhase('swap')}
+                className={`px-2.5 py-1.5 rounded-md transition ${
+                  activePhase === 'swap' ? 'bg-amber-400 text-neutral-950 shadow-sm' : 'text-neutral-600 hover:text-neutral-900'
+                }`}
+              >
+                Swap (Inn 4-7)
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={handleDownloadPng}
+            className="touch-target px-3.5 py-2 rounded-lg text-xs font-bold text-white inline-flex items-center gap-1.5 hover:opacity-90"
+            style={{ backgroundColor: 'var(--club-primary)' }}
+          >
+            <Download size={14} /> Download PNG (WhatsApp)
+          </button>
+        </div>
       </div>
 
       <div className="w-full overflow-x-auto rounded-2xl shadow-md border border-neutral-200 bg-neutral-900/5">
@@ -176,7 +219,7 @@ export default function DugoutLineupBoard({
           >
             {title}
           </text>
-          {subtitle && (
+          {displaySubtitle && (
             <text
               x="607"
               y="60"
@@ -186,7 +229,7 @@ export default function DugoutLineupBoard({
               fontWeight="700"
               fontFamily="system-ui, -apple-system, sans-serif"
             >
-              {subtitle}
+              {displaySubtitle}
             </text>
           )}
 
@@ -243,7 +286,7 @@ export default function DugoutLineupBoard({
           {Array.from({ length: Math.max(12, activeBatters.length) }).map((_, idx) => {
             const slot = activeBatters[idx];
             const y = 58 + idx * 42;
-            const pos = slot ? normalizePosition(slot.fielding_position) : '';
+            const pos = slot ? getActivePos(slot) : '';
             return (
               <g key={idx} transform={`translate(22, ${y})`}>
                 {/* Gold Order Pill */}

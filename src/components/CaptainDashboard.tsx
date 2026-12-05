@@ -128,7 +128,8 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
       const toSlot = (
         p: EnrichedPlayer,
         role: 'starter' | 'eh' | 'bench',
-        pos = ''
+        pos = '',
+        swapPos = ''
       ): LineupPlayerInput => ({
         player_id: p.id,
         display_name: p.display_name,
@@ -137,6 +138,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
         ball_size: p.ball_size || '',
         role,
         fielding_position: normalizePosition(pos),
+        swap_position: normalizePosition(swapPos),
       });
 
       if (data.savedLineup && data.savedLineup.slots?.length > 0) {
@@ -146,7 +148,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
         for (const sl of data.savedLineup.slots) {
           const p = pById.get(sl.player_id);
           if (!p) continue;
-          const item = toSlot(p, sl.role, sl.fielding_position || '');
+          const item = toSlot(p, sl.role, sl.fielding_position || '', sl.swap_position || '');
           if (sl.role === 'bench') subs.push(item);
           else starters.push(item);
         }
@@ -191,7 +193,17 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
     setLineup((prev) =>
       prev.map((p) =>
         p.player_id === playerId
-          ? { ...p, fielding_position: pos, role: pos === 'EH' ? 'eh' : 'starter' }
+          ? { ...p, fielding_position: pos, role: pos === 'EH' || pos === 'DH' ? 'eh' : 'starter' }
+          : p
+      )
+    );
+  };
+
+  const updateSwapPosition = (playerId: number, swapPos: string) => {
+    setLineup((prev) =>
+      prev.map((p) =>
+        p.player_id === playerId
+          ? { ...p, swap_position: swapPos }
           : p
       )
     );
@@ -201,7 +213,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
     const target = lineup.find((p) => p.player_id === playerId);
     if (!target) return;
     setLineup((prev) => prev.filter((p) => p.player_id !== playerId));
-    setBench((prev) => [...prev, { ...target, role: 'bench', fielding_position: '' }]);
+    setBench((prev) => [...prev, { ...target, role: 'bench', fielding_position: '', swap_position: '' }]);
   };
 
   const moveToLineup = (playerId: number) => {
@@ -228,6 +240,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
         ball_size: p.ball_size || '',
         role: 'starter',
         fielding_position: '',
+        swap_position: '',
       },
     ]);
   };
@@ -241,12 +254,14 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
         player_id: p.player_id,
         role: p.role,
         fielding_position: p.fielding_position,
+        swap_position: p.swap_position || '',
       })),
       ...bench.map((p, idx) => ({
         batting_order: lineup.length + idx + 1,
         player_id: p.player_id,
         role: 'bench' as const,
         fielding_position: '',
+        swap_position: '',
       })),
     ];
 
@@ -275,7 +290,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
     const batting = lineup
       .map(
         (p, idx) =>
-          `${idx + 1}. ${p.display_name}${p.jersey_number ? ` #${p.jersey_number}` : ''} (${p.fielding_position || 'TBC'})`
+          `${idx + 1}. ${p.display_name}${p.jersey_number ? ` #${p.jersey_number}` : ''} (${p.fielding_position || 'TBC'}${p.swap_position ? ` -> ${p.swap_position}` : ''})`
       )
       .join('\n');
     const subs =
@@ -619,12 +634,30 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
                           <select
                             value={slot.fielding_position}
                             onChange={(e) => updatePosition(slot.player_id, e.target.value)}
+                            title="Starting defensive position (Inning 1)"
                             className="rounded border border-neutral-300 bg-white px-2 py-1.5 text-xs font-bold"
                           >
-                            <option value="">Pos</option>
+                            <option value="">Start Pos</option>
                             {FIELDING_POSITIONS.map((pos) => (
                               <option key={pos} value={pos}>
                                 {pos}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            value={slot.swap_position || ''}
+                            onChange={(e) => updateSwapPosition(slot.player_id, e.target.value)}
+                            title="Optional 2nd-half / mid-game swap position"
+                            className={`rounded border px-2 py-1.5 text-xs font-bold ${
+                              slot.swap_position
+                                ? 'border-amber-400 bg-amber-50 text-amber-950'
+                                : 'border-neutral-200 bg-white text-neutral-500'
+                            }`}
+                          >
+                            <option value="">Swap...</option>
+                            {FIELDING_POSITIONS.map((pos) => (
+                              <option key={pos} value={pos}>
+                                → {pos}
                               </option>
                             ))}
                           </select>

@@ -42,8 +42,10 @@ interface PublishedLineup {
     player_id: number;
     role: string;
     fielding_position: string;
+    swap_position?: string;
     display_name: string;
     jersey_number: string;
+    ball_size?: string;
   }>;
 }
 
@@ -367,6 +369,7 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
                       style={{ backgroundColor: 'var(--club-tint)' }}
                     >
                       {s.fielding_position || s.role.toUpperCase()}
+                      {s.swap_position ? ` -> ${s.swap_position}` : ''}
                     </span>
                   </li>
                 ))}

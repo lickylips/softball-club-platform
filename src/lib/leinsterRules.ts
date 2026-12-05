@@ -8,6 +8,7 @@ export interface LineupPlayerInput {
   ball_size: '' | '11' | '12';
   role: 'starter' | 'eh' | 'bench';
   fielding_position: string;
+  swap_position?: string;
 }
 
 export interface ValidationIssue {
@@ -194,38 +195,91 @@ export function validateSoftballLeinsterLineup(
     }
   }
 
-  // 4. Defensive position duplicates / missing positions (up to 2 DH/EH/EP allowed)
+  // 4. Defensive position duplicates, Section III.1.3 fielding split, & optional 2nd-half Swap validation
   const EXTRA_HITTER_POS = new Set(['DH', 'EH', 'EP']);
-  const extraHitters = activeBatters.filter((p) =>
-    EXTRA_HITTER_POS.has(normalizePosition(p.fielding_position))
-  );
-  if (extraHitters.length > 2) {
-    issues.push({
-      severity: 'error',
-      code: 'MAX_DH',
-      message: `Too many DH/EH players (${extraHitters.length}). Maximum 2 allowed in a lineup.`,
-    });
-  }
+  // Per Softball Leinster 2026 Rules Section III.1.3: Pitcher counts as an infield position; Catcher is battery.
+  const INFIELD_POS = new Set(['P', '1B', '2B', '3B', 'SS']);
+  const OUTFIELD_POS = new Set(['LF', 'LCF', 'CF', 'RCF', 'RF', 'ROV']);
 
-  const defensiveSlots = activeBatters.filter((p) => {
-    const pos = normalizePosition(p.fielding_position);
-    return pos && !EXTRA_HITTER_POS.has(pos);
-  });
-  const posCounts = new Map<string, string[]>();
-  for (const p of defensiveSlots) {
-    const pos = normalizePosition(p.fielding_position);
-    const arr = posCounts.get(pos) || [];
-    arr.push(p.display_name);
-    posCounts.set(pos, arr);
-  }
-  for (const [pos, names] of posCounts.entries()) {
-    if (names.length > 1) {
+  const validateDefensePhase = (
+    phaseLabel: string,
+    getPos: (p: LineupPlayerInput) => string
+  ) => {
+    const prefix = phaseLabel ? `[${phaseLabel}] ` : '';
+    const extraHitters = activeBatters.filter((p) => EXTRA_HITTER_POS.has(getPos(p)));
+    if (extraHitters.length > 2) {
       issues.push({
         severity: 'error',
-        code: 'DUPLICATE_POSITION',
-        message: `Duplicate fielding position ${pos}: ${names.join(', ')}.`,
+        code: 'MAX_DH',
+        message: `${prefix}Too many DH/EH players (${extraHitters.length}). Maximum 2 allowed in a lineup.`,
       });
     }
+
+    const defensiveSlots = activeBatters.filter((p) => {
+      const pos = getPos(p);
+      return pos && !EXTRA_HITTER_POS.has(pos);
+    });
+
+    const posCounts = new Map<string, string[]>();
+    for (const p of defensiveSlots) {
+      const pos = getPos(p);
+      const arr = posCounts.get(pos) || [];
+      arr.push(p.display_name);
+      posCounts.set(pos, arr);
+    }
+    for (const [pos, names] of posCounts.entries()) {
+      if (names.length > 1) {
+        issues.push({
+          severity: 'error',
+          code: 'DUPLICATE_POSITION',
+          message: `${prefix}Duplicate fielding position ${pos}: ${names.join(', ')}.`,
+        });
+      }
+    }
+
+    // Section III.1.2.1 & III.1.3: Fielding ball-size split (5x12" / 5x11") + min 2x11" infield & 2x11" outfield
+    if (defensiveSlots.length >= 9 && unknownBallCount === 0) {
+      const field11 = defensiveSlots.filter((p) => getEffectiveBall(p) === '11');
+      const field12 = defensiveSlots.filter((p) => getEffectiveBall(p) === '12');
+
+      if (defensiveSlots.length === 10 && (field11.length !== 5 || field12.length !== 5)) {
+        issues.push({
+          severity: 'error',
+          code: 'FIELD_BALL_SPLIT',
+          message: `${prefix}Fielding split must be 5x12" / 5x11" (currently ${field12.length}x12" / ${field11.length}x11" in the field).`,
+        });
+      }
+
+      const infield11 = field11.filter((p) => INFIELD_POS.has(getPos(p))).length;
+      const outfield11 = field11.filter((p) => OUTFIELD_POS.has(getPos(p))).length;
+      const isShorthanded11 = defensiveSlots.length === 9 && field11.length === 4;
+
+      if (infield11 < 2) {
+        issues.push({
+          severity: 'error',
+          code: 'FIELD_INFIELD_11',
+          message: `${prefix}Section III.1.3 requires at least 2x11" players in the infield (P, 1B, 2B, 3B, SS) (currently ${infield11}).`,
+        });
+      }
+      const minOutfield11 = isShorthanded11 ? 1 : 2;
+      if (outfield11 < minOutfield11) {
+        issues.push({
+          severity: 'error',
+          code: 'FIELD_OUTFIELD_11',
+          message: `${prefix}Section III.1.3 requires at least ${minOutfield11}x11" players in the outfield (currently ${outfield11}).`,
+        });
+      }
+    }
+  };
+
+  validateDefensePhase('', (p) => normalizePosition(p.fielding_position));
+
+  const hasAnySwap = activeBatters.some((p) => Boolean(normalizePosition(p.swap_position)));
+  if (hasAnySwap) {
+    validateDefensePhase('2nd Half / Swap', (p) => {
+      const swap = normalizePosition(p.swap_position);
+      return swap || normalizePosition(p.fielding_position);
+    });
   }
 
   const unassigned = activeBatters.filter((p) => !normalizePosition(p.fielding_position));

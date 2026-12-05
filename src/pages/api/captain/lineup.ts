@@ -14,6 +14,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
       player_id: number;
       role: 'starter' | 'eh' | 'bench';
       fielding_position: string;
+      swap_position?: string;
     }>;
   };
 
@@ -57,15 +58,16 @@ export const POST: APIRoute = async ({ locals, request }) => {
     ...body.slots.map((slot, idx) =>
       db
         .prepare(
-          `INSERT INTO lineup_slots (lineup_id, batting_order, player_id, role, fielding_position)
-           VALUES (?1, ?2, ?3, ?4, ?5)`
+          `INSERT INTO lineup_slots (lineup_id, batting_order, player_id, role, fielding_position, swap_position)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6)`
         )
         .bind(
           lineupRow.id,
           slot.batting_order || idx + 1,
           slot.player_id,
           slot.role || 'starter',
-          slot.fielding_position || ''
+          slot.fielding_position || '',
+          slot.swap_position || ''
         )
     ),
   ];
