@@ -140,6 +140,40 @@ if (!event) {
 
 const pitchers = boxScores.filter((b) => b.ip > 0 || b.p_k > 0);
 
+function buildMapLinks(mapUrl?: string | null, venue?: string | null) {
+  const cleanVenue = (venue || '').trim();
+  const cleanUrl = (mapUrl || '').trim();
+  if (!cleanUrl && (!cleanVenue || cleanVenue.toLowerCase() === 'tbc')) {
+    return { embedUrl: null, externalUrl: null };
+  }
+
+  let query = cleanVenue;
+  if (cleanUrl) {
+    try {
+      const u = new URL(cleanUrl);
+      const qParam = u.searchParams.get('query') || u.searchParams.get('q');
+      const coordMatch = cleanUrl.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+      if (qParam) {
+        query = qParam;
+      } else if (coordMatch) {
+        query = `${coordMatch[1]},${coordMatch[2]}`;
+      }
+    } catch {
+      // Fallback to venue name
+    }
+  }
+
+  const embedUrl = query
+    ? `https://maps.google.com/maps?q=${encodeURIComponent(query)}&z=15&output=embed`
+    : null;
+  const externalUrl =
+    cleanUrl || (query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : null);
+
+  return { embedUrl, externalUrl };
+}
+
+const mapLinks = buildMapLinks(event?.venue_map_url, event?.venue);
+
 // Compute Head-to-Head W-L-T record
 let h2hWins = 0;
 let h2hLosses = 0;
@@ -236,6 +270,42 @@ for (const g of headToHead) {
           </div>
         )}
       </div>
+
+      {mapLinks.embedUrl && (
+        <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="club-heading text-xl font-bold" style="color: var(--club-primary);">
+                Venue &amp; Directions: {event.venue || 'Pitch Location'}
+              </h2>
+              {event.venue_notes && (
+                <p class="text-xs text-neutral-600 mt-0.5 whitespace-pre-line">{event.venue_notes}</p>
+              )}
+            </div>
+            {mapLinks.externalUrl && (
+              <a
+                href={mapLinks.externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold text-white hover:opacity-90 shrink-0"
+                style="background-color: var(--club-primary);"
+              >
+                Open in Google Maps ↗
+              </a>
+            )}
+          </div>
+          <div class="overflow-hidden rounded-lg border border-neutral-200">
+            <iframe
+              title={`Map for ${event.venue || event.title}`}
+              src={mapLinks.embedUrl}
+              class="w-full h-64 sm:h-72 border-0"
+              loading="lazy"
+              referrerpolicy="no-referrer-when-downgrade"
+              allowfullscreen
+            />
+          </div>
+        </section>
+      )}
 
       {linkedReport && (
         <article class="bg-white rounded-xl shadow-sm border border-neutral-200 overflow-hidden">
