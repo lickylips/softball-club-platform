@@ -189,6 +189,8 @@ export default function AdminDashboard({
   const [rtTeamId, setRtTeamId] = useState('');
   const [rtPlayerId, setRtPlayerId] = useState('');
   const [rtRole, setRtRole] = useState<'player' | 'captain' | 'coach' | 'exemption' | 'visitor'>('player');
+  const [rtFilterPlayerId, setRtFilterPlayerId] = useState('');
+  const [rtFilterSeasonId, setRtFilterSeasonId] = useState('');
 
   // Box score editor
   const [selectedEventId, setSelectedEventId] = useState('');
@@ -1519,40 +1521,78 @@ export default function AdminDashboard({
                 </form>
 
                 <div className="bg-white rounded-xl border border-neutral-200 p-6">
-                  <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
-                    Saved Season &amp; Squad Assignments ({rosterTags.length})
-                  </h2>
-                  {rosterTags.length === 0 ? (
-                    <p className="text-xs text-neutral-500">
-                      No explicit season assignments yet. Players&apos; box score appearances still link them automatically, and cross-squad fill-ins are highlighted as Exemptions.
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-neutral-200 max-h-72 overflow-y-auto text-sm">
-                      {rosterTags.map((tag) => (
-                        <li key={`${tag.season_id}-${tag.team_id}-${tag.player_id}`} className="py-2 flex items-center justify-between gap-2">
-                          <div>
-                            <span className="font-semibold">{tag.player_name}</span>
-                            <span className="text-xs text-neutral-500 ml-2">
-                              {tag.season_year} · {tag.team_name}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-950 text-[11px] font-bold uppercase">
-                              {tag.role}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteRosterTag(tag)}
-                              className="p-1 text-neutral-400 hover:text-red-600"
-                              title="Remove assignment"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  {(() => {
+                    const filteredTags = rosterTags.filter((tag) => {
+                      if (rtFilterPlayerId && String(tag.player_id) !== rtFilterPlayerId) return false;
+                      if (rtFilterSeasonId && String(tag.season_id) !== rtFilterSeasonId) return false;
+                      return true;
+                    });
+                    return (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                          <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                            Saved Season &amp; Squad Assignments ({filteredTags.length}
+                            {filteredTags.length !== rosterTags.length ? ` of ${rosterTags.length}` : ''})
+                          </h2>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 mb-3">
+                          <select
+                            value={rtFilterPlayerId}
+                            onChange={(e) => setRtFilterPlayerId(e.target.value)}
+                            className="rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs bg-white"
+                          >
+                            <option value="">All Players</option>
+                            {players.map((p) => (
+                              <option key={p.id} value={p.id}>{p.display_name}</option>
+                            ))}
+                          </select>
+                          <select
+                            value={rtFilterSeasonId}
+                            onChange={(e) => setRtFilterSeasonId(e.target.value)}
+                            className="rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs bg-white"
+                          >
+                            <option value="">All Seasons</option>
+                            {seasons.map((s) => (
+                              <option key={s.id} value={s.id}>{s.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                        {filteredTags.length === 0 ? (
+                          <p className="text-xs text-neutral-500">
+                            {rosterTags.length === 0
+                              ? "No explicit season assignments yet. Players' box score appearances still link them automatically, and cross-squad fill-ins are highlighted as Exemptions."
+                              : 'No assignments match the selected filter.'}
+                          </p>
+                        ) : (
+                          <ul className="divide-y divide-neutral-200 max-h-72 overflow-y-auto text-sm">
+                            {filteredTags.map((tag) => (
+                              <li key={`${tag.season_id}-${tag.team_id}-${tag.player_id}`} className="py-2 flex items-center justify-between gap-2">
+                                <div>
+                                  <span className="font-semibold">{tag.player_name}</span>
+                                  <span className="text-xs text-neutral-500 ml-2">
+                                    {tag.season_year} · {tag.team_name}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-950 text-[11px] font-bold uppercase">
+                                    {tag.role}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteRosterTag(tag)}
+                                    className="p-1 text-neutral-400 hover:text-red-600"
+                                    title="Remove assignment"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
