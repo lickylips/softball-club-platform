@@ -272,7 +272,7 @@ export default function AdminDashboard({
 
   const autoTitlePreview =
     evType === 'training'
-      ? `${selectedClubTeam?.name || 'Club'} Training`
+      ? 'Club Training'
       : selectedClubTeam && selectedOppTeam
         ? evIsHome === 1
           ? `${selectedClubTeam.name} vs ${selectedOppTeam.name}`
@@ -350,7 +350,7 @@ export default function AdminDashboard({
         title: evTitle,
         event_type: evType,
         season_id: evSeasonId ? Number(evSeasonId) : seasons[0]?.id ?? null,
-        team_id: evTeamId ? Number(evTeamId) : null,
+        team_id: evType === 'training' ? null : evTeamId ? Number(evTeamId) : null,
         opponent_team_id: evType !== 'training' && evOppTeamId ? Number(evOppTeamId) : null,
         is_home: evIsHome,
         venue_id: evVenueId ? Number(evVenueId) : null,
@@ -837,7 +837,7 @@ export default function AdminDashboard({
                   )}
                 </div>
 
-                <div className="grid grid-cols-3 gap-3">
+                <div className={`grid gap-3 ${evType === 'training' ? 'grid-cols-2' : 'grid-cols-3'}`}>
                   <div>
                     <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">Season</label>
                     <select value={evSeasonId} onChange={(e) => setEvSeasonId(e.target.value)} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
@@ -854,14 +854,16 @@ export default function AdminDashboard({
                       <option value="tournament">Tournament</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">Club Team</label>
-                    <select value={evTeamId} onChange={(e) => setEvTeamId(e.target.value)} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
-                      {clubTeamsList.map((t) => (
-                        <option key={t.id} value={t.id}>{t.name}</option>
-                      ))}
-                    </select>
-                  </div>
+                  {evType !== 'training' && (
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">Club Team</label>
+                      <select value={evTeamId} onChange={(e) => setEvTeamId(e.target.value)} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                        {clubTeamsList.map((t) => (
+                          <option key={t.id} value={t.id}>{t.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
 
                 {evType !== 'training' && (
@@ -966,14 +968,18 @@ export default function AdminDashboard({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3">
+                <div className={`grid gap-3 ${evType === 'training' ? 'grid-cols-1' : 'grid-cols-3'}`}>
                   <select value={evStatus} onChange={(e) => setEvStatus(e.target.value)} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
                     <option value="scheduled">Scheduled</option>
                     <option value="completed">Completed</option>
                     <option value="postponed">Postponed</option>
                   </select>
-                  <input type="number" value={evRunsFor} onChange={(e) => setEvRunsFor(e.target.value)} placeholder="Runs For" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
-                  <input type="number" value={evRunsAgainst} onChange={(e) => setEvRunsAgainst(e.target.value)} placeholder="Runs Against" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                  {evType !== 'training' && (
+                    <>
+                      <input type="number" value={evRunsFor} onChange={(e) => setEvRunsFor(e.target.value)} placeholder="Runs For" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                      <input type="number" value={evRunsAgainst} onChange={(e) => setEvRunsAgainst(e.target.value)} placeholder="Runs Against" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                    </>
+                  )}
                 </div>
                 <button type="submit" className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2" style={{ backgroundColor: 'var(--club-primary)' }}>
                   {evEditId ? <><Save size={16} /> Update Fixture</> : <><Plus size={16} /> Save Fixture</>}
