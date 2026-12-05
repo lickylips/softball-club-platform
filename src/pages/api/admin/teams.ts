@@ -18,6 +18,9 @@ export const POST: APIRoute = async ({ locals, request }) => {
     abbreviation?: string;
     division?: string;
     home_venue?: string;
+    home_venue_id?: number | null;
+    home_venue_map_url?: string;
+    home_venue_notes?: string;
     logo_url?: string;
     is_club_team?: number;
   };
@@ -29,7 +32,14 @@ export const POST: APIRoute = async ({ locals, request }) => {
   const name = body.name.trim();
   const abbr = (body.abbreviation || '').trim();
   const div = (body.division || '').trim();
-  const venue = (body.home_venue || '').trim();
+  const homeVenueId = body.home_venue_id ? Number(body.home_venue_id) : null;
+  let venue = (body.home_venue || '').trim();
+  if (homeVenueId) {
+    const vRow = await db.prepare('SELECT name FROM venues WHERE id = ?1').bind(homeVenueId).first<{ name: string }>();
+    if (vRow?.name) venue = vRow.name;
+  }
+  const mapUrl = (body.home_venue_map_url || '').trim();
+  const venueNotes = (body.home_venue_notes || '').trim();
   const logoUrl = (body.logo_url || '').trim();
   const isClub = body.is_club_team ? 1 : 0;
 
@@ -37,10 +47,11 @@ export const POST: APIRoute = async ({ locals, request }) => {
     await db
       .prepare(
         `UPDATE teams
-         SET name = ?1, abbreviation = ?2, division = ?3, home_venue = ?4, logo_url = ?5, is_club_team = ?6
-         WHERE id = ?7`
+         SET name = ?1, abbreviation = ?2, division = ?3, home_venue = ?4, home_venue_id = ?5,
+             home_venue_map_url = ?6, home_venue_notes = ?7, logo_url = ?8, is_club_team = ?9
+         WHERE id = ?10`
       )
-      .bind(name, abbr, div, venue, logoUrl, isClub, body.id)
+      .bind(name, abbr, div, venue, homeVenueId, mapUrl, venueNotes, logoUrl, isClub, body.id)
       .run();
     return new Response(JSON.stringify({ ok: true, id: body.id }), {
       headers: { 'Content-Type': 'application/json' },
@@ -50,10 +61,10 @@ export const POST: APIRoute = async ({ locals, request }) => {
   const slug = slugify(name);
   const res = await db
     .prepare(
-      `INSERT INTO teams (slug, name, abbreviation, division, home_venue, logo_url, is_club_team)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`
+      `INSERT INTO teams (slug, name, abbreviation, division, home_venue, home_venue_id, home_venue_map_url, home_venue_notes, logo_url, is_club_team)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`
     )
-    .bind(slug, name, abbr, div, venue, logoUrl, isClub)
+    .bind(slug, name, abbr, div, venue, homeVenueId, mapUrl, venueNotes, logoUrl, isClub)
     .run();
 
   return new Response(JSON.stringify({ ok: true, id: res.meta.last_row_id, slug }), {

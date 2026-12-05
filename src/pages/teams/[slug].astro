@@ -14,6 +14,8 @@ let team: {
   name: string;
   division: string;
   home_venue: string;
+  home_venue_map_url?: string;
+  home_venue_notes?: string;
   logo_url: string;
 } | null = null;
 
@@ -59,7 +61,18 @@ let rosterSeasonYear: number | null = null;
 const teamCfg = clubConfig.teams.find((t) => t.slug === slug);
 
 if (db && slug) {
-  team = await db.prepare('SELECT * FROM teams WHERE slug = ?1').bind(slug).first();
+  team = await db
+    .prepare(
+      `SELECT t.*,
+              COALESCE(NULLIF(v.name, ''), t.home_venue) AS home_venue,
+              COALESCE(NULLIF(v.map_url, ''), t.home_venue_map_url) AS home_venue_map_url,
+              COALESCE(NULLIF(v.notes, ''), t.home_venue_notes) AS home_venue_notes
+       FROM teams t
+       LEFT JOIN venues v ON v.id = t.home_venue_id
+       WHERE t.slug = ?1`
+    )
+    .bind(slug)
+    .first();
 
   if (team) {
     const sRes = await db.prepare('SELECT id, year, name FROM seasons ORDER BY year DESC').all();
@@ -226,7 +239,26 @@ const buildUrl = (nextView: 'list' | 'calendar') => {
             <p class="text-sm opacity-90 mt-1">
               Home Pitch: {teamCfg?.homeVenue || team.home_venue || 'TBC'}
               {teamCfg?.gameNight ? ` · ${teamCfg.gameNight} evenings` : ''}
+              {team.home_venue_map_url && (
+                <>
+                  {' '}·{' '}
+                  <a
+                    href={team.home_venue_map_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="underline font-bold"
+                    style="color: var(--club-accent);"
+                  >
+                    Open in Maps ↗
+                  </a>
+                </>
+              )}
             </p>
+            {team.home_venue_notes && (
+              <p class="text-xs opacity-90 mt-2 bg-black/20 rounded-lg px-3 py-2 max-w-xl whitespace-pre-line">
+                {team.home_venue_notes}
+              </p>
+            )}
           </div>
         </div>
 

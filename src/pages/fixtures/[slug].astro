@@ -13,6 +13,7 @@ let event: {
   event_type: string;
   team_id: number | null;
   opponent_team_id: number | null;
+  is_home: number;
   venue: string;
   start_time: string;
   status: string;
@@ -23,6 +24,8 @@ let event: {
   opponent_name: string | null;
   team_logo_url: string | null;
   opponent_logo_url: string | null;
+  venue_map_url: string | null;
+  venue_notes: string | null;
 } | null = null;
 
 let boxScores: Array<{
@@ -68,10 +71,23 @@ if (db && slug) {
   event = await db
     .prepare(
       `SELECT e.*, t.name AS team_name, opp.name AS opponent_name,
-              t.logo_url AS team_logo_url, opp.logo_url AS opponent_logo_url
+              t.logo_url AS team_logo_url, opp.logo_url AS opponent_logo_url,
+              COALESCE(
+                NULLIF(ev_v.map_url, ''),
+                CASE WHEN e.is_home = 1 THEN COALESCE(NULLIF(tv.map_url, ''), t.home_venue_map_url)
+                     ELSE COALESCE(NULLIF(ov.map_url, ''), opp.home_venue_map_url) END
+              ) AS venue_map_url,
+              COALESCE(
+                NULLIF(ev_v.notes, ''),
+                CASE WHEN e.is_home = 1 THEN COALESCE(NULLIF(tv.notes, ''), t.home_venue_notes)
+                     ELSE COALESCE(NULLIF(ov.notes, ''), opp.home_venue_notes) END
+              ) AS venue_notes
        FROM events e
        LEFT JOIN teams t ON t.id = e.team_id
        LEFT JOIN teams opp ON opp.id = e.opponent_team_id
+       LEFT JOIN venues ev_v ON ev_v.id = e.venue_id
+       LEFT JOIN venues tv ON tv.id = t.home_venue_id
+       LEFT JOIN venues ov ON ov.id = opp.home_venue_id
        WHERE e.slug = ?1`
     )
     .bind(slug)
@@ -186,7 +202,30 @@ for (const g of headToHead) {
             timeStyle: 'short',
           })}{' '}
           · {event.venue || 'Venue TBC'}
+          {event.venue_map_url && (
+            <>
+              {' '}·{' '}
+              <a
+                href={event.venue_map_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="underline font-bold"
+                style="color: var(--club-accent);"
+              >
+                Get Directions (Maps) ↗
+              </a>
+            </>
+          )}
         </p>
+
+        {event.venue_notes && (
+          <div class="mt-3 rounded-lg bg-black/20 px-4 py-2.5 text-xs text-white/95 max-w-2xl whitespace-pre-line">
+            <span class="font-bold uppercase tracking-wider block mb-0.5" style="color: var(--club-accent);">
+              Parking &amp; Pitch Access
+            </span>
+            {event.venue_notes}
+          </div>
+        )}
 
         {event.runs_for !== null && event.runs_against !== null && (
           <div

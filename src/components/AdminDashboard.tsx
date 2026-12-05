@@ -7,12 +7,23 @@ interface Season {
   name: string;
 }
 
+interface Venue {
+  id: number;
+  slug: string;
+  name: string;
+  map_url?: string;
+  notes?: string;
+}
+
 interface Team {
   id: number;
   name: string;
   abbreviation?: string;
   division?: string;
   home_venue?: string;
+  home_venue_id?: number | null;
+  home_venue_map_url?: string;
+  home_venue_notes?: string;
   logo_url?: string;
   is_club_team: number;
 }
@@ -100,6 +111,7 @@ export default function AdminDashboard({
   const [notice, setNotice] = useState('');
 
   const [seasons, setSeasons] = useState<Season[]>([]);
+  const [venues, setVenues] = useState<Venue[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
   const [events, setEvents] = useState<ClubEvent[]>([]);
@@ -118,17 +130,27 @@ export default function AdminDashboard({
   const [evTeamId, setEvTeamId] = useState('');
   const [evOppTeamId, setEvOppTeamId] = useState('');
   const [evIsHome, setEvIsHome] = useState<1 | 0>(1);
+  const [evVenueId, setEvVenueId] = useState('');
   const [evVenue, setEvVenue] = useState('');
   const [evStart, setEvStart] = useState(new Date().toISOString().slice(0, 16));
   const [evStatus, setEvStatus] = useState('scheduled');
   const [evRunsFor, setEvRunsFor] = useState('');
   const [evRunsAgainst, setEvRunsAgainst] = useState('');
 
+  // Standalone Venues form
+  const [vnEditId, setVnEditId] = useState<number | null>(null);
+  const [vnName, setVnName] = useState('');
+  const [vnMapUrl, setVnMapUrl] = useState('');
+  const [vnNotes, setVnNotes] = useState('');
+
   // Teams & Venues form
   const [tmEditId, setTmEditId] = useState<number | null>(null);
   const [tmName, setTmName] = useState('');
   const [tmDiv, setTmDiv] = useState('');
+  const [tmVenueId, setTmVenueId] = useState('');
   const [tmVenue, setTmVenue] = useState('');
+  const [tmMapUrl, setTmMapUrl] = useState('');
+  const [tmVenueNotes, setTmVenueNotes] = useState('');
   const [tmLogoUrl, setTmLogoUrl] = useState('');
   const [tmIsClub, setTmIsClub] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -165,6 +187,7 @@ export default function AdminDashboard({
       if (!res.ok) throw new Error('Failed to load admin data');
       const data = await res.json();
       setSeasons(data.seasons || []);
+      setVenues(data.venues || []);
       setTeams(data.teams || []);
       setPlayers(data.players || []);
       setEvents(data.events || []);
@@ -231,13 +254,16 @@ export default function AdminDashboard({
 
   // Auto-fill venue when team, opponent, or Home/Away changes
   useEffect(() => {
-    if (evType === 'training') {
-      if (selectedClubTeam?.home_venue) setEvVenue(selectedClubTeam.home_venue);
-      return;
+    const host = evType === 'training' ? selectedClubTeam : evIsHome === 1 ? selectedClubTeam : selectedOppTeam;
+    if (host?.home_venue_id) {
+      setEvVenueId(String(host.home_venue_id));
+      const matched = venues.find((v) => v.id === host.home_venue_id);
+      setEvVenue(matched?.name || host.home_venue || '');
+    } else {
+      setEvVenueId('');
+      setEvVenue(host?.home_venue || '');
     }
-    const defaultVenue = evIsHome === 1 ? selectedClubTeam?.home_venue : selectedOppTeam?.home_venue;
-    setEvVenue(defaultVenue || '');
-  }, [evTeamId, evOppTeamId, evIsHome, evType]);
+  }, [evTeamId, evOppTeamId, evIsHome, evType, venues]);
 
   const handleCreateEvent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -251,6 +277,7 @@ export default function AdminDashboard({
         team_id: evTeamId ? Number(evTeamId) : null,
         opponent_team_id: evType !== 'training' && evOppTeamId ? Number(evOppTeamId) : null,
         is_home: evIsHome,
+        venue_id: evVenueId ? Number(evVenueId) : null,
         venue: evVenue,
         start_time: evStart,
         status: evStatus,
@@ -266,6 +293,49 @@ export default function AdminDashboard({
       await loadAll();
     } else {
       flash('Error saving fixture');
+    }
+  };
+
+  const handleSaveVenue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch('/api/admin/venues', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: vnEditId ?? undefined,
+        name: vnName,
+        map_url: vnMapUrl,
+        notes: vnNotes,
+      }),
+    });
+    if (res.ok) {
+      setVnEditId(null);
+      setVnName('');
+      setVnMapUrl('');
+      setVnNotes('');
+      flash('Venue saved!');
+      await loadAll();
+    } else {
+      flash('Error saving venue');
+    }
+  };
+
+  const startEditVenue = (v: Venue) => {
+    setVnEditId(v.id);
+    setVnName(v.name);
+    setVnMapUrl(v.map_url || '');
+    setVnNotes(v.notes || '');
+  };
+
+  const handleDeleteVenue = async (id: number) => {
+    const res = await fetch('/api/admin/venues', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+    if (res.ok) {
+      flash('Venue deleted.');
+      await loadAll();
     }
   };
 
@@ -302,7 +372,10 @@ export default function AdminDashboard({
         id: tmEditId ?? undefined,
         name: tmName,
         division: tmDiv,
+        home_venue_id: tmVenueId ? Number(tmVenueId) : null,
         home_venue: tmVenue,
+        home_venue_map_url: tmMapUrl,
+        home_venue_notes: tmVenueNotes,
         logo_url: tmLogoUrl,
         is_club_team: tmIsClub ? 1 : 0,
       }),
@@ -311,10 +384,13 @@ export default function AdminDashboard({
       setTmEditId(null);
       setTmName('');
       setTmDiv('');
+      setTmVenueId('');
       setTmVenue('');
+      setTmMapUrl('');
+      setTmVenueNotes('');
       setTmLogoUrl('');
       setTmIsClub(false);
-      flash('Team, venue & logo saved!');
+      flash('Team saved!');
       await loadAll();
     } else {
       flash('Error saving team');
@@ -325,7 +401,10 @@ export default function AdminDashboard({
     setTmEditId(t.id);
     setTmName(t.name);
     setTmDiv(t.division || '');
+    setTmVenueId(t.home_venue_id ? String(t.home_venue_id) : '');
     setTmVenue(t.home_venue || '');
+    setTmMapUrl(t.home_venue_map_url || '');
+    setTmVenueNotes(t.home_venue_notes || '');
     setTmLogoUrl(t.logo_url || '');
     setTmIsClub(t.is_club_team === 1);
   };
@@ -664,14 +743,33 @@ export default function AdminDashboard({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
-                      Venue (auto-filled from Home/Away)
+                      Venue (auto-selected from Home/Away)
                     </label>
-                    <input
-                      value={evVenue}
-                      onChange={(e) => setEvVenue(e.target.value)}
-                      placeholder="Pitch / Venue"
-                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                    />
+                    <select
+                      value={evVenueId}
+                      onChange={(e) => {
+                        const vid = e.target.value;
+                        setEvVenueId(vid);
+                        const vObj = venues.find((v) => String(v.id) === vid);
+                        setEvVenue(vObj ? vObj.name : '');
+                      }}
+                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm mb-1.5"
+                    >
+                      <option value="">-- Custom / one-off venue --</option>
+                      {venues.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name}{v.map_url ? ' (Map)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {!evVenueId && (
+                      <input
+                        value={evVenue}
+                        onChange={(e) => setEvVenue(e.target.value)}
+                        placeholder="Custom venue name"
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                      />
+                    )}
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
@@ -721,168 +819,343 @@ export default function AdminDashboard({
           )}
 
           {tab === 'teams' && (
-            <div className="grid gap-6 lg:grid-cols-3">
-              <form onSubmit={handleSaveTeam} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
-                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
-                  {tmEditId ? 'Edit Team & Venue' : 'Add Opposing Team'}
-                </h2>
-                <input
-                  required
-                  value={tmName}
-                  onChange={(e) => setTmName(e.target.value)}
-                  placeholder="Team Name (e.g. Ashbourne Comets)"
-                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                />
-                <input
-                  value={tmDiv}
-                  onChange={(e) => setTmDiv(e.target.value)}
-                  placeholder="Division (e.g. Softball Leinster Division 3)"
-                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                />
-                <input
-                  value={tmVenue}
-                  onChange={(e) => setTmVenue(e.target.value)}
-                  placeholder="Default Home Venue (e.g. Tymon Park)"
-                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                />
-
-                <div className="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase text-neutral-500">Team Logo</span>
-                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-neutral-300 text-xs font-semibold text-neutral-700 hover:bg-neutral-100">
-                      <Upload size={13} />
-                      {uploadingLogo ? 'Uploading...' : 'Upload Image'}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleLogoUpload}
-                        disabled={uploadingLogo}
-                        className="hidden"
-                      />
-                    </label>
+            <div className="space-y-8">
+              {/* Standalone Venues Registry */}
+              <div className="grid gap-6 lg:grid-cols-3">
+                <form onSubmit={handleSaveVenue} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                  <div>
+                    <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                      {vnEditId ? 'Edit Venue' : 'Add Shared Venue'}
+                    </h2>
+                    <p className="text-xs text-neutral-500 mt-0.5">
+                      Add a pitch once and share it across multiple teams or neutral-site games.
+                    </p>
                   </div>
-                  <div className="flex items-center gap-3">
-                    {tmLogoUrl ? (
-                      <img
-                        src={tmLogoUrl}
-                        alt={tmName || 'Team logo preview'}
-                        className="h-12 w-12 rounded-lg border border-neutral-200 bg-white object-contain p-1 shrink-0"
-                      />
-                    ) : (
-                      <div className="h-12 w-12 rounded-lg border border-dashed border-neutral-300 bg-white flex items-center justify-center text-[10px] text-neutral-400 shrink-0">
-                        No logo
-                      </div>
-                    )}
-                    <input
-                      value={tmLogoUrl}
-                      onChange={(e) => setTmLogoUrl(e.target.value)}
-                      placeholder="/media/teams/... or https://..."
-                      className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs"
-                    />
-                  </div>
-                </div>
-
-                <label className="flex items-center gap-2 text-xs font-semibold text-neutral-700">
                   <input
-                    type="checkbox"
-                    checked={tmIsClub}
-                    onChange={(e) => setTmIsClub(e.target.checked)}
+                    required
+                    value={vnName}
+                    onChange={(e) => setVnName(e.target.value)}
+                    placeholder="Venue Name (e.g. Tymon Park, Navan Racecourse)"
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
                   />
-                  This is one of our own club teams
-                </label>
-                <div className="flex gap-2">
-                  <button
-                    type="submit"
-                    className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2"
-                    style={{ backgroundColor: 'var(--club-primary)' }}
-                  >
-                    <Save size={16} /> {tmEditId ? 'Update Team' : 'Add Team'}
-                  </button>
-                  {tmEditId && (
+                  <input
+                    type="url"
+                    value={vnMapUrl}
+                    onChange={(e) => setVnMapUrl(e.target.value)}
+                    placeholder="Google Maps / Pin URL (https://maps.google.com/...)"
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                  <textarea
+                    rows={3}
+                    value={vnNotes}
+                    onChange={(e) => setVnNotes(e.target.value)}
+                    placeholder="Parking & pitch access notes (e.g. Park at north car park, Pitch 2 behind the pavilion...)"
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                  <div className="flex gap-2">
                     <button
-                      type="button"
-                      onClick={() => {
-                        setTmEditId(null);
-                        setTmName('');
-                        setTmDiv('');
-                        setTmVenue('');
-                        setTmLogoUrl('');
-                        setTmIsClub(false);
-                      }}
-                      className="px-3 py-2 rounded-lg border border-neutral-300 text-xs font-semibold"
+                      type="submit"
+                      className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2"
+                      style={{ backgroundColor: 'var(--club-primary)' }}
                     >
-                      Cancel
+                      <Save size={16} /> {vnEditId ? 'Update Venue' : 'Add Venue'}
                     </button>
-                  )}
-                </div>
-              </form>
+                    {vnEditId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVnEditId(null);
+                          setVnName('');
+                          setVnMapUrl('');
+                          setVnNotes('');
+                        }}
+                        className="px-3 py-2 rounded-lg border border-neutral-300 text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </form>
 
-              <div className="lg:col-span-2 bg-white rounded-xl border border-neutral-200 p-6">
-                <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
-                  Club &amp; Opposing Teams ({teams.length})
-                </h2>
-                <p className="text-xs text-neutral-500 mb-3">
-                  Set each team&apos;s logo and default home venue here so fixtures automatically display the right crest and pitch.
-                </p>
-                <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
-                  <table className="w-full text-sm text-left">
-                    <thead>
-                      <tr className="border-b border-neutral-200 text-xs uppercase text-neutral-500">
-                        <th className="py-2">Team</th>
-                        <th className="py-2">Division</th>
-                        <th className="py-2">Default Home Venue</th>
-                        <th className="py-2 text-right">Edit</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-neutral-100">
-                      {teams.map((t) => (
-                        <tr key={t.id} className="hover:bg-neutral-50">
-                          <td className="py-2 font-semibold">
-                            <div className="flex items-center gap-2.5">
-                              {t.logo_url ? (
-                                <img
-                                  src={t.logo_url}
-                                  alt={t.name}
-                                  className="h-8 w-8 rounded border border-neutral-200 bg-white object-contain p-0.5 shrink-0"
-                                  loading="lazy"
-                                />
-                              ) : (
-                                <span className="h-8 w-8 rounded border border-dashed border-neutral-300 bg-neutral-50 flex items-center justify-center text-[10px] font-bold text-neutral-400 shrink-0">
-                                  {t.name.slice(0, 2).toUpperCase()}
-                                </span>
-                              )}
-                              <span>
-                                {t.name}
-                                {t.is_club_team === 1 && (
-                                  <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
-                                    Club
-                                  </span>
-                                )}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="py-2 text-xs text-neutral-600">{t.division || '-'}</td>
-                          <td className="py-2 text-xs">
-                            {t.home_venue ? (
-                              <span className="font-medium text-neutral-800">{t.home_venue}</span>
-                            ) : (
-                              <span className="text-amber-700 italic">Not set</span>
-                            )}
-                          </td>
-                          <td className="py-2 text-right">
-                            <button
-                              type="button"
-                              onClick={() => startEditTeam(t)}
-                              className="p-1.5 rounded hover:bg-neutral-200 text-neutral-700"
-                              title="Edit team, logo & venue"
-                            >
-                              <Pencil size={14} />
-                            </button>
-                          </td>
+                <div className="lg:col-span-2 bg-white rounded-xl border border-neutral-200 p-6">
+                  <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
+                    Venues &amp; Pitches ({venues.length})
+                  </h2>
+                  <p className="text-xs text-neutral-500 mb-3">
+                    Google Maps links and parking notes saved here automatically appear on fixture pages, team pages, RSVP cards, and calendar (.ics) feeds.
+                  </p>
+                  <div className="overflow-x-auto max-h-[360px] overflow-y-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead>
+                        <tr className="border-b border-neutral-200 text-xs uppercase text-neutral-500">
+                          <th className="py-2">Venue</th>
+                          <th className="py-2">Map &amp; Access Notes</th>
+                          <th className="py-2 text-right">Actions</th>
                         </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-100">
+                        {venues.map((v) => {
+                          const teamCount = teams.filter((t) => t.home_venue_id === v.id).length;
+                          return (
+                            <tr key={v.id} className="hover:bg-neutral-50">
+                              <td className="py-2 font-semibold align-top">
+                                <div>{v.name}</div>
+                                {teamCount > 0 && (
+                                  <div className="text-[11px] font-normal text-neutral-500">
+                                    Home for {teamCount} team{teamCount === 1 ? '' : 's'}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-2 text-xs align-top">
+                                <div className="space-y-1">
+                                  {v.map_url ? (
+                                    <a
+                                      href={v.map_url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-block px-2 py-0.5 rounded bg-sky-100 text-sky-900 text-[11px] font-bold hover:underline"
+                                    >
+                                      Open Map Pin ↗
+                                    </a>
+                                  ) : (
+                                    <span className="text-amber-700 italic">No map link</span>
+                                  )}
+                                  {v.notes && (
+                                    <p className="text-neutral-600 whitespace-pre-line line-clamp-2">{v.notes}</p>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-2 text-right align-top whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => startEditVenue(v)}
+                                  className="p-1.5 rounded hover:bg-neutral-200 text-neutral-700"
+                                  title="Edit venue"
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteVenue(v.id)}
+                                  className="p-1.5 rounded hover:bg-red-100 text-neutral-400 hover:text-red-700 ml-1"
+                                  title="Delete venue"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              {/* Club & Opposing Teams */}
+              <div className="grid gap-6 lg:grid-cols-3">
+                <form onSubmit={handleSaveTeam} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                  <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                    {tmEditId ? 'Edit Team' : 'Add Opposing Team'}
+                  </h2>
+                  <input
+                    required
+                    value={tmName}
+                    onChange={(e) => setTmName(e.target.value)}
+                    placeholder="Team Name (e.g. Ashbourne Comets)"
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                  <input
+                    value={tmDiv}
+                    onChange={(e) => setTmDiv(e.target.value)}
+                    placeholder="Division (e.g. Softball Leinster Division 3)"
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
+                      Default Home Venue
+                    </label>
+                    <select
+                      value={tmVenueId}
+                      onChange={(e) => {
+                        const vid = e.target.value;
+                        setTmVenueId(vid);
+                        const vObj = venues.find((v) => String(v.id) === vid);
+                        setTmVenue(vObj ? vObj.name : '');
+                      }}
+                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                    >
+                      <option value="">-- Select from Venues above --</option>
+                      {venues.map((v) => (
+                        <option key={v.id} value={v.id}>{v.name}</option>
                       ))}
-                    </tbody>
-                  </table>
+                    </select>
+                  </div>
+
+                  <div className="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase text-neutral-500">Team Logo</span>
+                      <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-neutral-300 text-xs font-semibold text-neutral-700 hover:bg-neutral-100">
+                        <Upload size={13} />
+                        {uploadingLogo ? 'Uploading...' : 'Upload Image'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleLogoUpload}
+                          disabled={uploadingLogo}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {tmLogoUrl ? (
+                        <img
+                          src={tmLogoUrl}
+                          alt={tmName || 'Team logo preview'}
+                          className="h-12 w-12 rounded-lg border border-neutral-200 bg-white object-contain p-1 shrink-0"
+                        />
+                      ) : (
+                        <div className="h-12 w-12 rounded-lg border border-dashed border-neutral-300 bg-white flex items-center justify-center text-[10px] text-neutral-400 shrink-0">
+                          No logo
+                        </div>
+                      )}
+                      <input
+                        value={tmLogoUrl}
+                        onChange={(e) => setTmLogoUrl(e.target.value)}
+                        placeholder="/media/teams/... or https://..."
+                        className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <label className="flex items-center gap-2 text-xs font-semibold text-neutral-700">
+                    <input
+                      type="checkbox"
+                      checked={tmIsClub}
+                      onChange={(e) => setTmIsClub(e.target.checked)}
+                    />
+                    This is one of our own club teams
+                  </label>
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2"
+                      style={{ backgroundColor: 'var(--club-primary)' }}
+                    >
+                      <Save size={16} /> {tmEditId ? 'Update Team' : 'Add Team'}
+                    </button>
+                    {tmEditId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTmEditId(null);
+                          setTmName('');
+                          setTmDiv('');
+                          setTmVenueId('');
+                          setTmVenue('');
+                          setTmMapUrl('');
+                          setTmVenueNotes('');
+                          setTmLogoUrl('');
+                          setTmIsClub(false);
+                        }}
+                        className="px-3 py-2 rounded-lg border border-neutral-300 text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </form>
+
+                <div className="lg:col-span-2 bg-white rounded-xl border border-neutral-200 p-6">
+                  <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
+                    Club &amp; Opposing Teams ({teams.length})
+                  </h2>
+                  <p className="text-xs text-neutral-500 mb-3">
+                    Link each team to its default home venue from the Venues table above.
+                  </p>
+                  <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead>
+                        <tr className="border-b border-neutral-200 text-xs uppercase text-neutral-500">
+                          <th className="py-2">Team</th>
+                          <th className="py-2">Division</th>
+                          <th className="py-2">Default Home Venue</th>
+                          <th className="py-2 text-right">Edit</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-100">
+                        {teams.map((t) => {
+                          const linkedVenue = venues.find((v) => v.id === t.home_venue_id);
+                          const displayVenue = linkedVenue?.name || t.home_venue;
+                          const displayMap = linkedVenue?.map_url || t.home_venue_map_url;
+                          const displayNotes = linkedVenue?.notes || t.home_venue_notes;
+                          return (
+                            <tr key={t.id} className="hover:bg-neutral-50">
+                              <td className="py-2 font-semibold">
+                                <div className="flex items-center gap-2.5">
+                                  {t.logo_url ? (
+                                    <img
+                                      src={t.logo_url}
+                                      alt={t.name}
+                                      className="h-8 w-8 rounded border border-neutral-200 bg-white object-contain p-0.5 shrink-0"
+                                      loading="lazy"
+                                    />
+                                  ) : (
+                                    <span className="h-8 w-8 rounded border border-dashed border-neutral-300 bg-neutral-50 flex items-center justify-center text-[10px] font-bold text-neutral-400 shrink-0">
+                                      {t.name.slice(0, 2).toUpperCase()}
+                                    </span>
+                                  )}
+                                  <span>
+                                    {t.name}
+                                    {t.is_club_team === 1 && (
+                                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
+                                        Club
+                                      </span>
+                                    )}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-2 text-xs text-neutral-600">{t.division || '-'}</td>
+                              <td className="py-2 text-xs">
+                                <div className="space-y-0.5">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    {displayVenue ? (
+                                      <span className="font-medium text-neutral-800">{displayVenue}</span>
+                                    ) : (
+                                      <span className="text-amber-700 italic">Not set</span>
+                                    )}
+                                    {displayMap && (
+                                      <a
+                                        href={displayMap}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-bold hover:underline"
+                                      >
+                                        Map
+                                      </a>
+                                    )}
+                                  </div>
+                                  {displayNotes && (
+                                    <p className="text-[11px] text-neutral-500 line-clamp-1">{displayNotes}</p>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-2 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => startEditTeam(t)}
+                                  className="p-1.5 rounded hover:bg-neutral-200 text-neutral-700"
+                                  title="Edit team, logo & venue"
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             </div>

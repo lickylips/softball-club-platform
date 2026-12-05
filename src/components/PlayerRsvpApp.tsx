@@ -6,6 +6,8 @@ interface EventItem {
   title: string;
   event_type: string;
   venue: string;
+  venue_map_url?: string;
+  venue_notes?: string;
   start_time: string;
   status: string;
   team_name?: string;
@@ -126,6 +128,7 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
   const inMale = inList.filter((r) => r.gender === 'M').length;
   const inFemale = inList.filter((r) => r.gender === 'F').length;
   const currentRsvp = rsvps.find((r) => String(r.player_id) === myPlayerId);
+  const selectedEvent = events.find((ev) => String(ev.id) === selectedEventId);
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -150,6 +153,30 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
             ))}
           </select>
         </div>
+
+        {selectedEvent && (selectedEvent.venue_map_url || selectedEvent.venue_notes) && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-emerald-950">
+                Location: {selectedEvent.venue || 'TBC'}
+              </span>
+              {selectedEvent.venue_map_url && (
+                <a
+                  href={selectedEvent.venue_map_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2.5 py-1 rounded-md font-bold text-white hover:opacity-90"
+                  style={{ backgroundColor: 'var(--club-primary)' }}
+                >
+                  Open in Maps ↗
+                </a>
+              )}
+            </div>
+            {selectedEvent.venue_notes && (
+              <p className="text-neutral-700 whitespace-pre-line">{selectedEvent.venue_notes}</p>
+            )}
+          </div>
+        )}
 
         <div>
           <label className="block text-xs font-bold uppercase text-neutral-500 mb-1">

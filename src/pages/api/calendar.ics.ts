@@ -28,11 +28,31 @@ export const GET: APIRoute = async ({ locals, url }) => {
     slug: string;
     title: string;
     venue: string;
+    venue_map_url: string | null;
+    venue_notes: string | null;
     start_time: string;
     runs_for: number | null;
     runs_against: number | null;
     status: string;
   }> = [];
+
+  const baseSelect = `SELECT e.id, e.slug, e.title, e.venue, e.start_time, e.runs_for, e.runs_against, e.status,
+    COALESCE(
+      NULLIF(ev_v.map_url, ''),
+      CASE WHEN e.is_home = 1 THEN COALESCE(NULLIF(tv.map_url, ''), t.home_venue_map_url)
+           ELSE COALESCE(NULLIF(ov.map_url, ''), opp.home_venue_map_url) END
+    ) AS venue_map_url,
+    COALESCE(
+      NULLIF(ev_v.notes, ''),
+      CASE WHEN e.is_home = 1 THEN COALESCE(NULLIF(tv.notes, ''), t.home_venue_notes)
+           ELSE COALESCE(NULLIF(ov.notes, ''), opp.home_venue_notes) END
+    ) AS venue_notes
+    FROM events e
+    LEFT JOIN teams t ON t.id = e.team_id
+    LEFT JOIN teams opp ON opp.id = e.opponent_team_id
+    LEFT JOIN venues ev_v ON ev_v.id = e.venue_id
+    LEFT JOIN venues tv ON tv.id = t.home_venue_id
+    LEFT JOIN venues ov ON ov.id = opp.home_venue_id`;
 
   if (teamSlug) {
     const team = await db
@@ -42,18 +62,14 @@ export const GET: APIRoute = async ({ locals, url }) => {
     if (team) {
       calName = `${team.name} Fixtures`;
       const res = await db
-        .prepare(
-          'SELECT id, slug, title, venue, start_time, runs_for, runs_against, status FROM events WHERE team_id = ?1 ORDER BY start_time DESC'
-        )
+        .prepare(`${baseSelect} WHERE e.team_id = ?1 ORDER BY e.start_time DESC`)
         .bind(team.id)
         .all();
       rows = (res.results as typeof rows) ?? [];
     }
   } else {
     const res = await db
-      .prepare(
-        'SELECT id, slug, title, venue, start_time, runs_for, runs_against, status FROM events ORDER BY start_time DESC'
-      )
+      .prepare(`${baseSelect} ORDER BY e.start_time DESC`)
       .all();
     rows = (res.results as typeof rows) ?? [];
   }
@@ -73,6 +89,11 @@ export const GET: APIRoute = async ({ locals, url }) => {
     if (!dtStart) continue;
     const scoreSuffix =
       ev.runs_for !== null && ev.runs_against !== null ? ` (${ev.runs_for}-${ev.runs_against})` : '';
+    const descParts: string[] = [];
+    if (ev.venue_map_url) descParts.push(`Map: ${ev.venue_map_url}`);
+    if (ev.venue_notes) descParts.push(`Notes: ${ev.venue_notes}`);
+    descParts.push(`Fixture: ${origin}/fixtures/${ev.slug}`);
+
     lines.push(
       'BEGIN:VEVENT',
       `UID:event-${ev.id}@${clubConfig.club.domain}`,
@@ -80,6 +101,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       `DTEND:${dtEnd}`,
       `SUMMARY:${icsEscape(ev.title + scoreSuffix)}`,
       `LOCATION:${icsEscape(ev.venue || 'TBC')}`,
+      `DESCRIPTION:${icsEscape(descParts.join('\n'))}`,
       `URL:${origin}/fixtures/${ev.slug}`,
       'END:VEVENT'
     );

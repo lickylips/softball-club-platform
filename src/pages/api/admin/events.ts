@@ -21,6 +21,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
     opponent_team_id?: number | null;
     is_home?: number;
     venue?: string;
+    venue_id?: number | null;
     start_time: string;
     status?: string;
     runs_for?: number | null;
@@ -38,15 +39,15 @@ export const POST: APIRoute = async ({ locals, request }) => {
   // Look up club team & opponent team for auto-title / auto-venue
   const clubTeam = body.team_id
     ? await db
-        .prepare('SELECT name, home_venue FROM teams WHERE id = ?1')
+        .prepare('SELECT name, home_venue, home_venue_id FROM teams WHERE id = ?1')
         .bind(body.team_id)
-        .first<{ name: string; home_venue: string }>()
+        .first<{ name: string; home_venue: string; home_venue_id: number | null }>()
     : null;
   const oppTeam = body.opponent_team_id
     ? await db
-        .prepare('SELECT name, home_venue FROM teams WHERE id = ?1')
+        .prepare('SELECT name, home_venue, home_venue_id FROM teams WHERE id = ?1')
         .bind(body.opponent_team_id)
-        .first<{ name: string; home_venue: string }>()
+        .first<{ name: string; home_venue: string; home_venue_id: number | null }>()
     : null;
 
   let title = (body.title || '').trim();
@@ -62,9 +63,15 @@ export const POST: APIRoute = async ({ locals, request }) => {
     }
   }
 
+  let venueId: number | null = body.venue_id ? Number(body.venue_id) : null;
   let venue = (body.venue || '').trim();
-  if (!venue) {
-    venue = isHome ? clubTeam?.home_venue || '' : oppTeam?.home_venue || '';
+  if (venueId) {
+    const vRow = await db.prepare('SELECT name FROM venues WHERE id = ?1').bind(venueId).first<{ name: string }>();
+    if (vRow?.name && !venue) venue = vRow.name;
+  } else if (!venue) {
+    const hostTeam = isHome ? clubTeam : oppTeam;
+    venue = hostTeam?.home_venue || '';
+    venueId = hostTeam?.home_venue_id ?? null;
   }
 
   if (body.id) {
@@ -72,8 +79,8 @@ export const POST: APIRoute = async ({ locals, request }) => {
       .prepare(
         `UPDATE events
          SET title = ?1, event_type = ?2, season_id = ?3, team_id = ?4, opponent_team_id = ?5,
-             is_home = ?6, venue = ?7, start_time = ?8, status = ?9, runs_for = ?10, runs_against = ?11, notes_markdown = ?12
-         WHERE id = ?13`
+             is_home = ?6, venue = ?7, venue_id = ?8, start_time = ?9, status = ?10, runs_for = ?11, runs_against = ?12, notes_markdown = ?13
+         WHERE id = ?14`
       )
       .bind(
         title,
@@ -83,6 +90,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
         body.opponent_team_id ?? null,
         isHome,
         venue,
+        venueId,
         body.start_time,
         body.status || 'scheduled',
         body.runs_for ?? null,
@@ -91,7 +99,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
         body.id
       )
       .run();
-    return new Response(JSON.stringify({ ok: true, id: body.id, title, venue }), {
+    return new Response(JSON.stringify({ ok: true, id: body.id, title, venue, venue_id: venueId }), {
       headers: { 'Content-Type': 'application/json' },
     });
   }
@@ -99,8 +107,8 @@ export const POST: APIRoute = async ({ locals, request }) => {
   const slug = `${body.start_time.slice(0, 10)}-${slugify(title)}`;
   const res = await db
     .prepare(
-      `INSERT INTO events (slug, season_id, event_type, title, team_id, opponent_team_id, is_home, venue, start_time, status, runs_for, runs_against, notes_markdown)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)`
+      `INSERT INTO events (slug, season_id, event_type, title, team_id, opponent_team_id, is_home, venue, venue_id, start_time, status, runs_for, runs_against, notes_markdown)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`
     )
     .bind(
       slug,
@@ -111,6 +119,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
       body.opponent_team_id ?? null,
       isHome,
       venue,
+      venueId,
       body.start_time,
       body.status || 'scheduled',
       body.runs_for ?? null,
@@ -119,7 +128,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
     )
     .run();
 
-  return new Response(JSON.stringify({ ok: true, id: res.meta.last_row_id, slug, title, venue }), {
+  return new Response(JSON.stringify({ ok: true, id: res.meta.last_row_id, slug, title, venue, venue_id: venueId }), {
     status: 201,
     headers: { 'Content-Type': 'application/json' },
   });

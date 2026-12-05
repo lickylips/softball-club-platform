@@ -9,9 +9,23 @@ export const GET: APIRoute = async ({ locals, url }) => {
 
   const eventsRes = await db
     .prepare(
-      `SELECT e.id, e.slug, e.title, e.event_type, e.venue, e.start_time, e.status, t.name AS team_name
+      `SELECT e.id, e.slug, e.title, e.event_type, e.venue, e.start_time, e.status, t.name AS team_name,
+              COALESCE(
+                NULLIF(ev_v.map_url, ''),
+                CASE WHEN e.is_home = 1 THEN COALESCE(NULLIF(tv.map_url, ''), t.home_venue_map_url)
+                     ELSE COALESCE(NULLIF(ov.map_url, ''), opp.home_venue_map_url) END
+              ) AS venue_map_url,
+              COALESCE(
+                NULLIF(ev_v.notes, ''),
+                CASE WHEN e.is_home = 1 THEN COALESCE(NULLIF(tv.notes, ''), t.home_venue_notes)
+                     ELSE COALESCE(NULLIF(ov.notes, ''), opp.home_venue_notes) END
+              ) AS venue_notes
        FROM events e
        LEFT JOIN teams t ON t.id = e.team_id
+       LEFT JOIN teams opp ON opp.id = e.opponent_team_id
+       LEFT JOIN venues ev_v ON ev_v.id = e.venue_id
+       LEFT JOIN venues tv ON tv.id = t.home_venue_id
+       LEFT JOIN venues ov ON ov.id = opp.home_venue_id
        ORDER BY CASE WHEN e.status = 'scheduled' THEN 0 ELSE 1 END, e.start_time DESC
        LIMIT 30`
     )
