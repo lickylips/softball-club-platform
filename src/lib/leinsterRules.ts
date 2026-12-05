@@ -35,11 +35,78 @@ export const FIELDING_POSITIONS = [
   'SS',
   'LF',
   'LCF',
+  'CF',
   'RCF',
   'RF',
+  'ROV',
   'DH',
   'EH',
 ] as const;
+
+const POSITION_ALIASES: Record<string, string> = {
+  p: 'P',
+  pitcher: 'P',
+  c: 'C',
+  catcher: 'C',
+  '1b': '1B',
+  '1st': '1B',
+  '1st base': '1B',
+  'first base': '1B',
+  first: '1B',
+  '2b': '2B',
+  '2nd': '2B',
+  '2nd base': '2B',
+  'second base': '2B',
+  second: '2B',
+  '3b': '3B',
+  '3rd': '3B',
+  '3rd base': '3B',
+  'third base': '3B',
+  third: '3B',
+  ss: 'SS',
+  shortstop: 'SS',
+  'short stop': 'SS',
+  lf: 'LF',
+  'left field': 'LF',
+  left: 'LF',
+  lcf: 'LCF',
+  'left center': 'LCF',
+  'left centre': 'LCF',
+  'center left': 'LCF',
+  'centre left': 'LCF',
+  'left center field': 'LCF',
+  cf: 'CF',
+  'center field': 'CF',
+  'centre field': 'CF',
+  center: 'CF',
+  rcf: 'RCF',
+  'right center': 'RCF',
+  'right centre': 'RCF',
+  'center right': 'RCF',
+  'centre right': 'RCF',
+  'right center field': 'RCF',
+  rf: 'RF',
+  'right field': 'RF',
+  right: 'RF',
+  rov: 'ROV',
+  rover: 'ROV',
+  'short fielder': 'ROV',
+  sf: 'ROV',
+  dh: 'DH',
+  'designated hitter': 'DH',
+  eh: 'EH',
+  'extra hitter': 'EH',
+  ep: 'EH',
+  'extra player': 'EH',
+};
+
+export function normalizePosition(raw?: string | null): string {
+  if (!raw) return '';
+  const firstToken = raw.split(',')[0].trim();
+  if (!firstToken || firstToken === '0' || firstToken === '1') return '';
+  const key = firstToken.toLowerCase().replace(/\s+/g, ' ');
+  return POSITION_ALIASES[key] ?? firstToken.toUpperCase();
+}
 
 export function validateSoftballLeinsterLineup(
   battingOrder: LineupPlayerInput[]
@@ -130,7 +197,7 @@ export function validateSoftballLeinsterLineup(
   // 4. Defensive position duplicates / missing positions (up to 2 DH/EH/EP allowed)
   const EXTRA_HITTER_POS = new Set(['DH', 'EH', 'EP']);
   const extraHitters = activeBatters.filter((p) =>
-    EXTRA_HITTER_POS.has((p.fielding_position || '').trim().toUpperCase())
+    EXTRA_HITTER_POS.has(normalizePosition(p.fielding_position))
   );
   if (extraHitters.length > 2) {
     issues.push({
@@ -141,12 +208,12 @@ export function validateSoftballLeinsterLineup(
   }
 
   const defensiveSlots = activeBatters.filter((p) => {
-    const pos = (p.fielding_position || '').trim().toUpperCase();
+    const pos = normalizePosition(p.fielding_position);
     return pos && !EXTRA_HITTER_POS.has(pos);
   });
   const posCounts = new Map<string, string[]>();
   for (const p of defensiveSlots) {
-    const pos = p.fielding_position.trim().toUpperCase();
+    const pos = normalizePosition(p.fielding_position);
     const arr = posCounts.get(pos) || [];
     arr.push(p.display_name);
     posCounts.set(pos, arr);
@@ -161,7 +228,7 @@ export function validateSoftballLeinsterLineup(
     }
   }
 
-  const unassigned = activeBatters.filter((p) => !p.fielding_position);
+  const unassigned = activeBatters.filter((p) => !normalizePosition(p.fielding_position));
   if (unassigned.length > 0) {
     issues.push({
       severity: 'warning',

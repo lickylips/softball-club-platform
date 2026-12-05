@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   FIELDING_POSITIONS,
+  normalizePosition,
   validateSoftballLeinsterLineup,
   type LineupPlayerInput,
 } from '../lib/leinsterRules';
@@ -119,7 +120,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
         gender: p.gender || '',
         ball_size: p.ball_size || '',
         role,
-        fielding_position: pos,
+        fielding_position: normalizePosition(pos),
       });
 
       if (data.savedLineup && data.savedLineup.slots?.length > 0) {
