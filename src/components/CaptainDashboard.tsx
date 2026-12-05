@@ -72,6 +72,13 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
   const [players, setPlayers] = useState<EnrichedPlayer[]>([]);
   const [rsvps, setRsvps] = useState<RsvpRecord[]>([]);
   const [trainingLeaderboard, setTrainingLeaderboard] = useState<TrainingLeader[]>([]);
+  const [venues, setVenues] = useState<Array<{ id: number; name: string }>>([]);
+
+  // Quick-create training session form
+  const [trTitle, setTrTitle] = useState('Club Training');
+  const [trStart, setTrStart] = useState(new Date().toISOString().slice(0, 16));
+  const [trVenueId, setTrVenueId] = useState('');
+  const [creatingTraining, setCreatingTraining] = useState(false);
 
   const [lineup, setLineup] = useState<LineupPlayerInput[]>([]);
   const [bench, setBench] = useState<LineupPlayerInput[]>([]);
@@ -107,6 +114,12 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
       setPlayers(loadedPlayers);
       setRsvps(loadedRsvps);
       setTrainingLeaderboard(data.trainingLeaderboard || []);
+      const loadedVenues: Array<{ id: number; name: string }> = data.venues || [];
+      setVenues(loadedVenues);
+      if (!trVenueId && loadedVenues.length > 0) {
+        const bw = loadedVenues.find((v) => v.name.toLowerCase().includes('blackwater'));
+        setTrVenueId(String((bw || loadedVenues[0]).id));
+      }
 
       const pById = new Map(loadedPlayers.map((p) => [p.id, p]));
       const toSlot = (
@@ -301,6 +314,60 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
     (p) => !lineup.some((l) => l.player_id === p.id) && !bench.some((b) => b.player_id === p.id)
   );
 
+  const visibleEvents = useMemo(
+    () =>
+      tab === 'training'
+        ? events.filter((ev) => ev.event_type === 'training')
+        : events.filter((ev) => ev.event_type !== 'training'),
+    [events, tab]
+  );
+
+  const switchTab = (nextTab: 'lineup' | 'training') => {
+    setTab(nextTab);
+    const matching =
+      nextTab === 'training'
+        ? events.filter((ev) => ev.event_type === 'training')
+        : events.filter((ev) => ev.event_type !== 'training');
+    if (matching.length > 0) {
+      if (!matching.some((ev) => String(ev.id) === selectedEventId)) {
+        setSelectedEventId(String(matching[0].id));
+      }
+    } else {
+      setSelectedEventId('');
+      setRsvps([]);
+    }
+  };
+
+  const handleCreateTraining = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!trStart) return;
+    setCreatingTraining(true);
+    try {
+      const res = await fetch('/api/captain/training', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_session',
+          title: trTitle || 'Club Training',
+          start_time: trStart,
+          venue_id: trVenueId ? Number(trVenueId) : null,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.id) {
+        flash(`Created training session "${data.title}"! Ready to check players in.`);
+        setSelectedEventId(String(data.id));
+        await loadMatchday(String(data.id));
+      } else {
+        flash(data.error || 'Error creating training session');
+      }
+    } finally {
+      setCreatingTraining(false);
+    }
+  };
+
+  const checkedInCount = rsvps.filter((r) => r.status === 'in').length;
+
   return (
     <div className="space-y-6">
       {/* Screen-only Header & Tabs */}
@@ -315,7 +382,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={() => setTab('lineup')}
+            onClick={() => switchTab('lineup')}
             className={`touch-target px-4 py-2 rounded-lg font-bold text-sm inline-flex items-center gap-2 ${
               tab === 'lineup' ? 'text-neutral-900 shadow-sm' : 'bg-white border border-neutral-200'
             }`}
@@ -325,7 +392,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
           </button>
           <button
             type="button"
-            onClick={() => setTab('training')}
+            onClick={() => switchTab('training')}
             className={`touch-target px-4 py-2 rounded-lg font-bold text-sm inline-flex items-center gap-2 ${
               tab === 'training' ? 'text-neutral-900 shadow-sm' : 'bg-white border border-neutral-200'
             }`}
@@ -340,26 +407,35 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
       <div className="print:hidden bg-white rounded-xl border border-neutral-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex-1">
           <label className="block text-xs font-bold uppercase text-neutral-500 mb-1">
-            Select Event
+            {tab === 'training' ? 'Select Training Session' : 'Select Match / Tournament'}
           </label>
           <select
             value={selectedEventId}
             onChange={(e) => setSelectedEventId(e.target.value)}
             className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-sm font-semibold"
           >
-            {events.map((ev) => (
-              <option key={ev.id} value={ev.id}>
-                [{ev.event_type.toUpperCase()}] {ev.start_time.slice(0, 10)} - {ev.title}
+            {visibleEvents.length === 0 ? (
+              <option value="">
+                {tab === 'training' ? '-- No training sessions yet (create one below) --' : '-- No fixtures found --'}
               </option>
-            ))}
+            ) : (
+              visibleEvents.map((ev) => (
+                <option key={ev.id} value={ev.id}>
+                  [{ev.event_type.toUpperCase()}] {ev.start_time.slice(0, 10)} - {ev.title}
+                  {ev.venue ? ` (${ev.venue})` : ''}
+                </option>
+              ))
+            )}
           </select>
         </div>
-        <a
-          href={`/rsvp?event=${selectedEventId}`}
-          className="touch-target px-4 py-2 rounded-lg border border-neutral-300 text-xs font-bold inline-flex items-center justify-center hover:bg-neutral-50"
-        >
-          Open Player RSVP Link
-        </a>
+        {selectedEventId && (
+          <a
+            href={`/rsvp?event=${selectedEventId}`}
+            className="touch-target px-4 py-2 rounded-lg border border-neutral-300 text-xs font-bold inline-flex items-center justify-center hover:bg-neutral-50"
+          >
+            Open Player RSVP Link
+          </a>
+        )}
       </div>
 
       {notice && (
@@ -678,62 +754,140 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
         </>
       ) : (
         /* Training Attendance Tab */
-        <div className="print:hidden grid gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-4">
+        <div className="print:hidden space-y-6">
+          {/* Quick Create Training Session */}
+          <form
+            onSubmit={handleCreateTraining}
+            className="bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-3"
+          >
             <div>
-              <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
-                Tap Players Present
+              <h2 className="club-heading text-lg font-bold" style={{ color: 'var(--club-primary)' }}>
+                + Start a New Training Session
               </h2>
               <p className="text-xs text-neutral-500">
-                Quick captain check-in for the selected training session or event.
+                Creates a training event immediately (also visible in Fixtures &amp; Player RSVP) and opens it for check-in below.
               </p>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {players.map((p) => {
-                const present = rsvpMap.get(p.id)?.status === 'in';
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => toggleTrainingAttendance(p.id)}
-                    className={`touch-target rounded-lg border-2 px-3 py-2 text-left text-sm font-bold transition ${
-                      present
-                        ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm'
-                        : 'bg-white text-neutral-800 border-neutral-200 hover:bg-neutral-50'
-                    }`}
-                  >
-                    <div className="truncate">{p.display_name}</div>
-                    <div className={`text-[10px] ${present ? 'text-emerald-100' : 'text-neutral-400'}`}>
-                      {present ? 'Checked In' : 'Tap to mark in'}
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="grid gap-3 sm:grid-cols-4 items-end">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">Title</label>
+                <input
+                  value={trTitle}
+                  onChange={(e) => setTrTitle(e.target.value)}
+                  placeholder="Club Training"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">Date &amp; Time</label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={trStart}
+                  onChange={(e) => setTrStart(e.target.value)}
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">Venue</label>
+                <select
+                  value={trVenueId}
+                  onChange={(e) => setTrVenueId(e.target.value)}
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm bg-white"
+                >
+                  <option value="">-- Select venue --</option>
+                  {venues.map((v) => (
+                    <option key={v.id} value={v.id}>{v.name}</option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="submit"
+                disabled={creatingTraining}
+                className="touch-target px-4 py-2 rounded-lg text-white font-bold text-sm hover:opacity-90"
+                style={{ backgroundColor: 'var(--club-primary)' }}
+              >
+                {creatingTraining ? 'Creating...' : 'Create & Check In'}
+              </button>
             </div>
-          </div>
+          </form>
 
-          <div className="bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-3">
-            <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
-              Most Trained Leaderboard
-            </h2>
-            {trainingLeaderboard.length === 0 ? (
-              <p className="text-xs text-neutral-500">
-                No training sessions checked in yet. Add a training event in /admin and tap players above!
-              </p>
-            ) : (
-              <ol className="divide-y divide-neutral-100 text-sm">
-                {trainingLeaderboard.map((row, i) => (
-                  <li key={row.player_id} className="py-2 flex justify-between">
-                    <span className="font-medium">
-                      {i + 1}. {row.display_name}
-                    </span>
-                    <span className="font-bold" style={{ color: 'var(--club-primary)' }}>
-                      {row.sessions_attended}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            )}
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                    Tap Players Present
+                  </h2>
+                  <p className="text-xs text-neutral-500">
+                    {selectedEvent
+                      ? `${selectedEvent.title} · ${selectedEvent.start_time.slice(0, 10)}${selectedEvent.venue ? ` · ${selectedEvent.venue}` : ''}`
+                      : 'Create or select a training session above to start checking players in.'}
+                  </p>
+                </div>
+                {selectedEvent && (
+                  <span
+                    className="px-3 py-1 rounded-full text-xs font-extrabold text-neutral-900"
+                    style={{ backgroundColor: 'var(--club-accent)' }}
+                  >
+                    Checked In: {checkedInCount}
+                  </span>
+                )}
+              </div>
+
+              {!selectedEvent ? (
+                <p className="text-sm text-neutral-500 py-4">
+                  No training session selected yet. Use the form above to add tonight&apos;s session!
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {players.map((p) => {
+                    const present = rsvpMap.get(p.id)?.status === 'in';
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => toggleTrainingAttendance(p.id)}
+                        className={`touch-target rounded-lg border-2 px-3 py-2 text-left text-sm font-bold transition ${
+                          present
+                            ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm'
+                            : 'bg-white text-neutral-800 border-neutral-200 hover:bg-neutral-50'
+                        }`}
+                      >
+                        <div className="truncate">{p.display_name}</div>
+                        <div className={`text-[10px] ${present ? 'text-emerald-100' : 'text-neutral-400'}`}>
+                          {present ? 'Checked In' : 'Tap to mark in'}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-3">
+              <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                Most Trained Leaderboard
+              </h2>
+              {trainingLeaderboard.length === 0 ? (
+                <p className="text-xs text-neutral-500">
+                  No training sessions checked in yet. Create a training session above and tap players present!
+                </p>
+              ) : (
+                <ol className="divide-y divide-neutral-100 text-sm">
+                  {trainingLeaderboard.map((row, i) => (
+                    <li key={row.player_id} className="py-2 flex justify-between">
+                      <span className="font-medium">
+                        {i + 1}. {row.display_name}
+                      </span>
+                      <span className="font-bold" style={{ color: 'var(--club-primary)' }}>
+                        {row.sessions_attended}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
           </div>
         </div>
       )}

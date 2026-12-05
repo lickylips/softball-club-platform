@@ -6,7 +6,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
 
   const eventIdParam = url.searchParams.get('event_id');
 
-  const [eventsRes, playersRes, statsRes, trainingRes] = await Promise.all([
+  const [eventsRes, playersRes, statsRes, trainingRes, venuesRes, seasonsRes] = await Promise.all([
     db
       .prepare(
         `SELECT e.id, e.slug, e.title, e.event_type, e.venue, e.start_time, e.status,
@@ -15,7 +15,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
          LEFT JOIN teams t ON t.id = e.team_id
          LEFT JOIN teams opp ON opp.id = e.opponent_team_id
          ORDER BY CASE WHEN e.status = 'scheduled' THEN 0 ELSE 1 END, e.start_time DESC
-         LIMIT 50`
+         LIMIT 80`
       )
       .all(),
     db
@@ -40,6 +40,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
          ORDER BY sessions_attended DESC, display_name ASC`
       )
       .all(),
+    db.prepare('SELECT id, name FROM venues ORDER BY name ASC').all(),
+    db.prepare('SELECT id, year, name FROM seasons ORDER BY year DESC').all(),
   ]);
 
   const events = (eventsRes.results as Array<{ id: number }>) ?? [];
@@ -93,6 +95,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
       rsvps,
       savedLineup,
       trainingLeaderboard: trainingRes.results ?? [],
+      venues: venuesRes.results ?? [],
+      seasons: seasonsRes.results ?? [],
     }),
     { headers: { 'Content-Type': 'application/json' } }
   );
