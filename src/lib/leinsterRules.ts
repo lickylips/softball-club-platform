@@ -37,6 +37,7 @@ export const FIELDING_POSITIONS = [
   'LCF',
   'RCF',
   'RF',
+  'DH',
   'EH',
 ] as const;
 
@@ -126,15 +127,29 @@ export function validateSoftballLeinsterLineup(
     }
   }
 
-  // 4. Defensive position duplicates / missing positions (excluding EH)
-  const defensiveSlots = activeBatters.filter(
-    (p) => p.fielding_position && p.fielding_position !== 'EH'
+  // 4. Defensive position duplicates / missing positions (up to 2 DH/EH/EP allowed)
+  const EXTRA_HITTER_POS = new Set(['DH', 'EH', 'EP']);
+  const extraHitters = activeBatters.filter((p) =>
+    EXTRA_HITTER_POS.has((p.fielding_position || '').trim().toUpperCase())
   );
+  if (extraHitters.length > 2) {
+    issues.push({
+      severity: 'error',
+      code: 'MAX_DH',
+      message: `Too many DH/EH players (${extraHitters.length}). Maximum 2 allowed in a lineup.`,
+    });
+  }
+
+  const defensiveSlots = activeBatters.filter((p) => {
+    const pos = (p.fielding_position || '').trim().toUpperCase();
+    return pos && !EXTRA_HITTER_POS.has(pos);
+  });
   const posCounts = new Map<string, string[]>();
   for (const p of defensiveSlots) {
-    const arr = posCounts.get(p.fielding_position) || [];
+    const pos = p.fielding_position.trim().toUpperCase();
+    const arr = posCounts.get(pos) || [];
     arr.push(p.display_name);
-    posCounts.set(p.fielding_position, arr);
+    posCounts.set(pos, arr);
   }
   for (const [pos, names] of posCounts.entries()) {
     if (names.length > 1) {
