@@ -55,7 +55,9 @@ interface ClubEvent {
   season_id: number | null;
   team_id: number | null;
   opponent_team_id: number | null;
+  is_home?: number;
   venue: string;
+  venue_id?: number | null;
   start_time: string;
   status: string;
   runs_for: number | null;
@@ -132,6 +134,8 @@ export default function AdminDashboard({
   const [accRole, setAccRole] = useState<'admin' | 'committee' | 'captain' | 'player'>('captain');
 
   // Fixture form
+  const [evEditId, setEvEditId] = useState<number | null>(null);
+  const [evSeasonId, setEvSeasonId] = useState('');
   const [evTitle, setEvTitle] = useState('');
   const [evType, setEvType] = useState('match');
   const [evTeamId, setEvTeamId] = useState('');
@@ -218,6 +222,7 @@ export default function AdminDashboard({
       if (firstClubTeam && !evTeamId) setEvTeamId(String(firstClubTeam.id));
       if (firstClubTeam && !rtTeamId) setRtTeamId(String(firstClubTeam.id));
       if ((data.seasons || []).length > 0 && !rtSeasonId) setRtSeasonId(String(data.seasons[0].id));
+      if ((data.seasons || []).length > 0 && !evSeasonId) setEvSeasonId(String(data.seasons[0].id));
       if ((data.players || []).length > 0 && !rtPlayerId) setRtPlayerId(String(data.players[0].id));
       if ((data.events || []).length > 0 && !selectedEventId) {
         setSelectedEventId(String(data.events[0].id));
@@ -274,8 +279,9 @@ export default function AdminDashboard({
           : `${selectedOppTeam.name} vs ${selectedClubTeam.name}`
         : 'Leave blank to auto-build from teams';
 
-  // Auto-fill venue when team, opponent, or Home/Away changes
+  // Auto-fill venue when creating a new fixture (don't overwrite when editing an existing one)
   useEffect(() => {
+    if (evEditId) return;
     const host = evType === 'training' ? selectedClubTeam : evIsHome === 1 ? selectedClubTeam : selectedOppTeam;
     if (host?.home_venue_id) {
       setEvVenueId(String(host.home_venue_id));
@@ -285,7 +291,54 @@ export default function AdminDashboard({
       setEvVenueId('');
       setEvVenue(host?.home_venue || '');
     }
-  }, [evTeamId, evOppTeamId, evIsHome, evType, venues]);
+  }, [evTeamId, evOppTeamId, evIsHome, evType, venues, evEditId]);
+
+  const resetEventForm = () => {
+    setEvEditId(null);
+    setEvTitle('');
+    setEvType('match');
+    setEvOppTeamId('');
+    setEvIsHome(1);
+    setEvVenueId('');
+    setEvVenue('');
+    setEvStart(new Date().toISOString().slice(0, 16));
+    setEvStatus('scheduled');
+    setEvRunsFor('');
+    setEvRunsAgainst('');
+    if (seasons[0]?.id) setEvSeasonId(String(seasons[0].id));
+  };
+
+  const startEditEvent = (ev: ClubEvent) => {
+    setEvEditId(ev.id);
+    setEvSeasonId(ev.season_id ? String(ev.season_id) : seasons[0]?.id ? String(seasons[0].id) : '');
+    setEvTitle(ev.title || '');
+    setEvType(ev.event_type || 'match');
+    setEvTeamId(ev.team_id ? String(ev.team_id) : '');
+    setEvOppTeamId(ev.opponent_team_id ? String(ev.opponent_team_id) : '');
+    setEvIsHome(ev.is_home === 0 ? 0 : 1);
+    setEvVenueId(ev.venue_id ? String(ev.venue_id) : '');
+    setEvVenue(ev.venue || '');
+    setEvStart(ev.start_time ? ev.start_time.slice(0, 16).replace(' ', 'T') : new Date().toISOString().slice(0, 16));
+    setEvStatus(ev.status || 'scheduled');
+    setEvRunsFor(ev.runs_for !== null && ev.runs_for !== undefined ? String(ev.runs_for) : '');
+    setEvRunsAgainst(ev.runs_against !== null && ev.runs_against !== undefined ? String(ev.runs_against) : '');
+  };
+
+  const handleDeleteEvent = async (ev: ClubEvent) => {
+    if (!window.confirm(`Delete fixture "${ev.title}" (${ev.start_time.slice(0, 10)})?`)) return;
+    const res = await fetch('/api/admin/events', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: ev.id }),
+    });
+    if (res.ok) {
+      if (evEditId === ev.id) resetEventForm();
+      flash('Fixture deleted.');
+      await loadAll();
+    } else {
+      flash('Error deleting fixture');
+    }
+  };
 
   const handleCreateEvent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -293,9 +346,10 @@ export default function AdminDashboard({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        id: evEditId ?? undefined,
         title: evTitle,
         event_type: evType,
-        season_id: seasons[0]?.id ?? null,
+        season_id: evSeasonId ? Number(evSeasonId) : seasons[0]?.id ?? null,
         team_id: evTeamId ? Number(evTeamId) : null,
         opponent_team_id: evType !== 'training' && evOppTeamId ? Number(evOppTeamId) : null,
         is_home: evIsHome,
@@ -308,10 +362,8 @@ export default function AdminDashboard({
       }),
     });
     if (res.ok) {
-      setEvTitle('');
-      setEvRunsFor('');
-      setEvRunsAgainst('');
-      flash('Fixture saved!');
+      flash(evEditId ? 'Fixture updated!' : 'Fixture saved!');
+      resetEventForm();
       await loadAll();
     } else {
       flash('Error saving fixture');
@@ -770,11 +822,30 @@ export default function AdminDashboard({
           {tab === 'fixtures' && (
             <div className="grid gap-6 lg:grid-cols-2">
               <form onSubmit={handleCreateEvent} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
-                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
-                  Add Fixture or Training
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                    {evEditId ? 'Edit Fixture or Training' : 'Add Fixture or Training'}
+                  </h2>
+                  {evEditId && (
+                    <button
+                      type="button"
+                      onClick={resetEventForm}
+                      className="px-2.5 py-1 rounded-lg border border-neutral-300 text-xs font-semibold"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">Season</label>
+                    <select value={evSeasonId} onChange={(e) => setEvSeasonId(e.target.value)} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                      {seasons.map((s) => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
+                      ))}
+                    </select>
+                  </div>
                   <div>
                     <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">Type</label>
                     <select value={evType} onChange={(e) => setEvType(e.target.value)} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
@@ -905,22 +976,51 @@ export default function AdminDashboard({
                   <input type="number" value={evRunsAgainst} onChange={(e) => setEvRunsAgainst(e.target.value)} placeholder="Runs Against" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
                 </div>
                 <button type="submit" className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2" style={{ backgroundColor: 'var(--club-primary)' }}>
-                  <Plus size={16} /> Save Fixture
+                  {evEditId ? <><Save size={16} /> Update Fixture</> : <><Plus size={16} /> Save Fixture</>}
                 </button>
               </form>
 
               <div className="bg-white rounded-xl border border-neutral-200 p-6">
-                <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
+                <h2 className="club-heading text-xl font-bold mb-1" style={{ color: 'var(--club-primary)' }}>
                   Recent Events ({events.length})
                 </h2>
-                <ul className="divide-y divide-neutral-200 max-h-[480px] overflow-y-auto text-sm">
+                <p className="text-xs text-neutral-500 mb-3">
+                  Click the pencil icon on any fixture to edit its teams, venue, date, status, or final score.
+                </p>
+                <ul className="divide-y divide-neutral-200 max-h-[520px] overflow-y-auto text-sm">
                   {events.map((ev) => (
-                    <li key={ev.id} className="py-2.5 flex justify-between gap-2">
-                      <div>
-                        <div className="font-semibold">{ev.title}</div>
-                        <div className="text-xs text-neutral-500">{ev.start_time.slice(0, 10)} · {ev.venue || 'TBC'}</div>
+                    <li
+                      key={ev.id}
+                      className={`py-2.5 px-1.5 rounded flex items-center justify-between gap-2 ${
+                        evEditId === ev.id ? 'bg-emerald-50' : 'hover:bg-neutral-50'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold truncate">{ev.title}</div>
+                        <div className="text-xs text-neutral-500 truncate">
+                          {ev.start_time.slice(0, 10)} · {ev.venue || 'TBC'}
+                          {ev.runs_for !== null && ev.runs_against !== null ? ` · ${ev.runs_for}-${ev.runs_against}` : ''}
+                        </div>
                       </div>
-                      <span className="text-xs uppercase font-bold text-neutral-600">{ev.status}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[11px] uppercase font-bold text-neutral-600">{ev.status}</span>
+                        <button
+                          type="button"
+                          onClick={() => startEditEvent(ev)}
+                          className="p-1.5 rounded hover:bg-neutral-200 text-neutral-700"
+                          title="Edit fixture"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteEvent(ev)}
+                          className="p-1.5 rounded hover:bg-red-100 text-neutral-400 hover:text-red-700"
+                          title="Delete fixture"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>

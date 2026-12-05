@@ -133,3 +133,18 @@ export const POST: APIRoute = async ({ locals, request }) => {
     headers: { 'Content-Type': 'application/json' },
   });
 };
+
+export const DELETE: APIRoute = async ({ locals, request }) => {
+  const db = locals.runtime?.env?.DB;
+  if (!db) return new Response(JSON.stringify({ error: 'DB unbound' }), { status: 500 });
+
+  const body = (await request.json()) as { id?: number };
+  if (!body.id) {
+    return new Response(JSON.stringify({ error: 'id is required' }), { status: 400 });
+  }
+
+  await db.prepare('DELETE FROM events WHERE id = ?1').bind(body.id).run();
+  return new Response(JSON.stringify({ ok: true }), {
+    headers: { 'Content-Type': 'application/json' },
+  });
+};
