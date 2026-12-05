@@ -125,8 +125,8 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
   const inList = rsvps.filter((r) => r.status === 'in');
   const maybeList = rsvps.filter((r) => r.status === 'maybe');
   const outList = rsvps.filter((r) => r.status === 'out');
-  const inMale = inList.filter((r) => r.gender === 'M').length;
-  const inFemale = inList.filter((r) => r.gender === 'F').length;
+  const inBigBall = inList.filter((r) => r.ball_size === '12' || (!r.ball_size && r.gender === 'M')).length;
+  const inSmallBall = inList.filter((r) => r.ball_size === '11' || (!r.ball_size && r.gender === 'F')).length;
   const currentRsvp = rsvps.find((r) => String(r.player_id) === myPlayerId);
   const selectedEvent = events.find((ev) => String(ev.id) === selectedEventId);
 
@@ -276,7 +276,7 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
           </h2>
           <div className="flex gap-2 text-xs font-bold">
             <span className="px-2.5 py-1 rounded bg-emerald-100 text-emerald-900">
-              In: {inList.length} ({inMale}M / {inFemale}F)
+              In: {inList.length} ({inBigBall}x12&quot; / {inSmallBall}x11&quot;)
             </span>
             <span className="px-2.5 py-1 rounded bg-amber-100 text-amber-900">Maybe: {maybeList.length}</span>
             <span className="px-2.5 py-1 rounded bg-neutral-100 text-neutral-700">Out: {outList.length}</span>

@@ -47,16 +47,20 @@ export function validateSoftballLeinsterLineup(
   const activeBatters = battingOrder.filter((p) => p.role !== 'bench');
   const issues: ValidationIssue[] = [];
 
-  const maleCount = activeBatters.filter((p) => p.gender === 'M').length;
-  const femaleCount = activeBatters.filter((p) => p.gender === 'F').length;
-  const unknownGenderCount = activeBatters.filter((p) => p.gender !== 'M' && p.gender !== 'F').length;
+  const getEffectiveBall = (p: LineupPlayerInput): '' | '11' | '12' => {
+    if (p.ball_size === '11' || p.ball_size === '12') return p.ball_size;
+    if (p.gender === 'F') return '11';
+    if (p.gender === 'M') return '12';
+    return '';
+  };
 
-  const smallBallCount = activeBatters.filter(
-    (p) => p.ball_size === '11' || (!p.ball_size && p.gender === 'F')
-  ).length;
-  const bigBallCount = activeBatters.filter(
-    (p) => p.ball_size === '12' || (!p.ball_size && p.gender === 'M')
-  ).length;
+  const smallBallCount = activeBatters.filter((p) => getEffectiveBall(p) === '11').length;
+  const bigBallCount = activeBatters.filter((p) => getEffectiveBall(p) === '12').length;
+  const unknownBallCount = activeBatters.filter((p) => !getEffectiveBall(p)).length;
+
+  // Keep maleCount / femaleCount aliases synced to 12" / 11" for backwards compatibility
+  const maleCount = bigBallCount;
+  const femaleCount = smallBallCount;
 
   // 1. Minimum starters check
   if (activeBatters.length < rules.minStarters) {
@@ -67,55 +71,55 @@ export function validateSoftballLeinsterLineup(
     });
   }
 
-  // 2. Co-ed gender split check
-  if (unknownGenderCount > 0) {
+  // 2. Co-ed ball-size split check (12" / 11")
+  if (unknownBallCount > 0) {
     issues.push({
       severity: 'warning',
-      code: 'MISSING_GENDER',
-      message: `${unknownGenderCount} player(s) are missing M/F metadata. Set gender in /admin -> Roster for full rule validation.`,
+      code: 'MISSING_BALL_SIZE',
+      message: `${unknownBallCount} player(s) are missing a ball size (11" / 12"). Set ball size in /admin -> Roster for full rule validation.`,
     });
   } else {
-    if (maleCount < rules.minMale) {
+    if (bigBallCount < rules.minMale) {
       issues.push({
         severity: 'error',
-        code: 'MIN_MALE',
-        message: `Need at least ${rules.minMale} male players (currently ${maleCount}M / ${femaleCount}F).`,
+        code: 'MIN_12_BALL',
+        message: `Need at least ${rules.minMale} 12" batters (currently ${bigBallCount}x12" / ${smallBallCount}x11").`,
       });
     }
-    if (femaleCount < rules.minFemale) {
+    if (smallBallCount < rules.minFemale) {
       issues.push({
         severity: 'error',
-        code: 'MIN_FEMALE',
-        message: `Need at least ${rules.minFemale} female players (currently ${maleCount}M / ${femaleCount}F).`,
+        code: 'MIN_11_BALL',
+        message: `Need at least ${rules.minFemale} 11" batters (currently ${bigBallCount}x12" / ${smallBallCount}x11").`,
       });
     }
   }
 
-  // 3. Consecutive same-gender batters check (including wrap-around from bottom to top!)
-  if (activeBatters.length >= 3 && unknownGenderCount === 0) {
+  // 3. Consecutive same-ball-size batters check (including wrap-around from bottom to top!)
+  if (activeBatters.length >= 3 && unknownBallCount === 0) {
     const maxRun = rules.maxConsecutiveSameGender || 2;
     const n = activeBatters.length;
     const doubled = [...activeBatters, ...activeBatters.slice(0, maxRun)];
-    let runGender = '';
+    let runBall = '';
     let runLen = 0;
     let flaggedWrap = false;
 
     for (let i = 0; i < doubled.length; i++) {
-      const g = doubled[i].gender;
-      if (g && g === runGender) {
+      const b = getEffectiveBall(doubled[i]);
+      if (b && b === runBall) {
         runLen++;
       } else {
-        runGender = g;
+        runBall = b;
         runLen = 1;
       }
       if (runLen > maxRun && !flaggedWrap) {
         const isWrap = i >= n;
         issues.push({
           severity: 'error',
-          code: 'CONSECUTIVE_GENDER',
+          code: 'CONSECUTIVE_BALL_SIZE',
           message: isWrap
-            ? `More than ${maxRun} consecutive ${g} batters when wrapping from bottom of order back to #1.`
-            : `More than ${maxRun} consecutive ${g} batters around batting slot #${i + 1} (${doubled[i].display_name}).`,
+            ? `More than ${maxRun} consecutive ${b}" batters when wrapping from bottom of order back to #1.`
+            : `More than ${maxRun} consecutive ${b}" batters around batting slot #${i + 1} (${doubled[i].display_name}).`,
         });
         flaggedWrap = true;
       }

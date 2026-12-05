@@ -398,10 +398,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
                   Batters: {validation.starterCount}
                 </span>
                 <span className="px-2 py-0.5 rounded bg-white/80">
-                  M/F: {validation.maleCount}M / {validation.femaleCount}F
-                </span>
-                <span className="px-2 py-0.5 rounded bg-white/80">
-                  Ball Split: {validation.smallBallCount}x11&quot; / {validation.bigBallCount}x12&quot;
+                  Ball Split: {validation.bigBallCount}x12&quot; / {validation.smallBallCount}x11&quot;
                 </span>
                 <span className="px-2 py-0.5 rounded bg-white/80 uppercase">
                   Status: {lineupStatus}
@@ -418,7 +415,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
               </ul>
             ) : (
               <p className="text-xs font-medium">
-                Lineup meets co-ed starter count, gender alternation (including wrap-around), and defensive position checks.
+                Lineup meets co-ed starter count, 11&quot;/12&quot; ball-size alternation (including wrap-around), and defensive position checks.
               </p>
             )}
           </div>
@@ -486,7 +483,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
                   <option value="">+ Add squad player...</option>
                   {unassignedSquad.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.display_name} {p.gender ? `(${p.gender})` : ''}
+                      {p.display_name} {p.ball_size ? `(${p.ball_size}")` : ''}
                     </option>
                   ))}
                 </select>
@@ -523,9 +520,9 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
                               {slot.jersey_number && (
                                 <span className="text-neutral-400 font-normal">#{slot.jersey_number}</span>
                               )}
-                              {slot.gender && (
+                              {slot.ball_size && (
                                 <span className="ml-1.5 px-1.5 py-0.5 rounded bg-neutral-200 text-[10px] font-bold">
-                                  {slot.gender}
+                                  {slot.ball_size}&quot;
                                 </span>
                               )}
                             </div>
@@ -601,7 +598,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
                       >
                         <div>
                           <div className="font-semibold">
-                            {b.display_name} {b.gender ? `(${b.gender})` : ''}
+                            {b.display_name} {b.ball_size ? `(${b.ball_size}")` : ''}
                           </div>
                           <div className="text-[11px] text-neutral-500">
                             Bench Starts: {stats?.bench_starts || 0} · OBP{' '}
@@ -635,8 +632,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
                 </p>
               </div>
               <div className="text-right text-xs font-bold">
-                <div>Split: {validation.maleCount}M / {validation.femaleCount}F</div>
-                <div>Ball Split: {validation.smallBallCount}x11&quot; / {validation.bigBallCount}x12&quot;</div>
+                <div>Ball Split: {validation.bigBallCount}x12&quot; / {validation.smallBallCount}x11&quot;</div>
               </div>
             </div>
 
