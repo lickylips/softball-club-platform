@@ -14,9 +14,15 @@ let player: {
   preferred_positions: string;
   bio_markdown: string;
   photo_url: string;
+  awards?: string;
+  is_active: number;
+  hide_stats?: number;
+  hide_games?: number;
+  hide_bio?: number;
 } | null = null;
 
 let seasonStats: Array<{
+  season_id: number | null;
   season_year: number | null;
   team_name: string;
   games_played: number;
@@ -31,25 +37,131 @@ let seasonStats: Array<{
   obp: number;
 }> = [];
 
+let teamHistory: Array<{
+  season_id: number;
+  season_year: number;
+  team_name: string;
+  team_slug: string;
+  role: string;
+}> = [];
+
+let gamesPlayed: Array<{
+  event_id: number;
+  event_slug: string;
+  title: string;
+  start_time: string;
+  team_name: string;
+  runs_for: number | null;
+  runs_against: number | null;
+  position: string;
+  ab: number;
+  r: number;
+  h: number;
+  rbi: number;
+  hr: number;
+  bb: number;
+  report_slug: string | null;
+}> = [];
+
+let positionCounts: Array<{ position: string; count: number }> = [];
+
 if (db && slug) {
   player = await db.prepare('SELECT * FROM players WHERE slug = ?1').bind(slug).first();
   if (player) {
-    const sRes = await db
-      .prepare(
-        `SELECT season_year, team_name, games_played, bench_starts, ab, r, h, rbi, hr, bb, avg, obp
-         FROM v_player_season_stats
-         WHERE player_id = ?1
-         ORDER BY season_year DESC`
-      )
-      .bind(player.id)
-      .all();
+    const [sRes, histRes, gamesRes, posRes] = await Promise.all([
+      db
+        .prepare(
+          `SELECT season_id, season_year, team_name, games_played, bench_starts, ab, r, h, rbi, hr, bb, avg, obp
+           FROM v_player_season_stats
+           WHERE player_id = ?1
+           ORDER BY season_year DESC`
+        )
+        .bind(player.id)
+        .all(),
+      db
+        .prepare(
+          `WITH combined AS (
+             SELECT tr.season_id, s.year AS season_year, t.name AS team_name, t.slug AS team_slug, tr.role,
+                    CASE WHEN tr.role IN ('exemption', 'visitor') THEN 0 ELSE 1000 END AS weight
+             FROM team_rosters tr
+             JOIN seasons s ON s.id = tr.season_id
+             JOIN teams t ON t.id = tr.team_id
+             WHERE tr.player_id = ?1 AND t.is_club_team = 1
+             UNION ALL
+             SELECT e.season_id, s.year AS season_year, t.name AS team_name, t.slug AS team_slug, 'player' AS role,
+                    COUNT(DISTINCT bs.event_id) AS weight
+             FROM box_scores bs
+             JOIN events e ON e.id = bs.event_id
+             JOIN seasons s ON s.id = e.season_id
+             JOIN teams t ON t.id = bs.team_id
+             WHERE bs.player_id = ?1 AND t.is_club_team = 1
+             GROUP BY e.season_id, t.id
+           ),
+           ranked AS (
+             SELECT season_id, season_year, team_name, team_slug, role,
+                    ROW_NUMBER() OVER (PARTITION BY season_year ORDER BY weight DESC, team_name ASC) AS rn
+             FROM combined
+           )
+           SELECT season_id, season_year, team_name, team_slug, role
+           FROM ranked
+           WHERE rn = 1
+           ORDER BY season_year DESC`
+        )
+        .bind(player.id)
+        .all(),
+      db
+        .prepare(
+          `SELECT e.id AS event_id, e.slug AS event_slug, e.title, e.start_time,
+                  t.name AS team_name, e.runs_for, e.runs_against,
+                  bs.position, bs.ab, bs.r, bs.h, bs.rbi, bs.hr, bs.bb,
+                  mr.slug AS report_slug
+           FROM box_scores bs
+           JOIN events e ON e.id = bs.event_id
+           JOIN teams t ON t.id = bs.team_id
+           LEFT JOIN match_reports mr ON mr.event_id = e.id
+           WHERE bs.player_id = ?1
+           ORDER BY e.start_time DESC`
+        )
+        .bind(player.id)
+        .all(),
+      db
+        .prepare(
+          `SELECT TRIM(position) AS position, COUNT(*) AS count
+           FROM box_scores
+           WHERE player_id = ?1 AND TRIM(COALESCE(position, '')) != ''
+           GROUP BY TRIM(position)
+           ORDER BY count DESC, position ASC`
+        )
+        .bind(player.id)
+        .all(),
+    ]);
+
     seasonStats = (sRes.results as typeof seasonStats) ?? [];
+    teamHistory = (histRes.results as typeof teamHistory) ?? [];
+    gamesPlayed = (gamesRes.results as typeof gamesPlayed) ?? [];
+    positionCounts = (posRes.results as typeof positionCounts) ?? [];
   }
 }
 
 if (!player) {
   Astro.response.status = 404;
 }
+
+const awardsList = (player?.awards || '')
+  .split(/[,\n]+/)
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+// Career totals
+const careerGames = seasonStats.reduce((sum, s) => sum + (s.games_played || 0), 0);
+const careerAB = seasonStats.reduce((sum, s) => sum + (s.ab || 0), 0);
+const careerH = seasonStats.reduce((sum, s) => sum + (s.h || 0), 0);
+const careerR = seasonStats.reduce((sum, s) => sum + (s.r || 0), 0);
+const careerRBI = seasonStats.reduce((sum, s) => sum + (s.rbi || 0), 0);
+const careerHR = seasonStats.reduce((sum, s) => sum + (s.hr || 0), 0);
+const careerBB = seasonStats.reduce((sum, s) => sum + (s.bb || 0), 0);
+const careerAvg = careerAB > 0 ? (careerH / careerAB).toFixed(3) : '.000';
+const careerObp = careerAB + careerBB > 0 ? ((careerH + careerBB) / (careerAB + careerBB)).toFixed(3) : '.000';
 ---
 
 <BaseLayout title={player ? `${player.display_name} | ${clubConfig.club.name}` : 'Player Not Found'}>
@@ -62,6 +174,7 @@ if (!player) {
     </div>
   ) : (
     <div class="space-y-6">
+      <!-- Player Banner -->
       <div
         class="rounded-xl p-6 text-white shadow flex flex-col sm:flex-row items-center gap-6"
         style="background: linear-gradient(135deg, var(--club-dark), var(--club-primary));"
@@ -70,81 +183,242 @@ if (!player) {
           <img
             src={player.photo_url}
             alt={player.display_name}
-            class="w-24 h-24 rounded-full object-cover border-4"
+            class="w-24 h-24 rounded-full object-cover border-4 shrink-0"
             style="border-color: var(--club-accent);"
           />
         ) : (
           <div
-            class="w-24 h-24 rounded-full flex items-center justify-center text-3xl font-extrabold text-neutral-900"
+            class="w-24 h-24 rounded-full flex items-center justify-center text-3xl font-extrabold text-neutral-900 shrink-0"
             style="background-color: var(--club-accent);"
           >
             {player.jersey_number ? `#${player.jersey_number}` : player.display_name.slice(0, 2).toUpperCase()}
           </div>
         )}
-        <div>
+        <div class="text-center sm:text-left space-y-2">
           <h1 class="club-heading text-4xl font-extrabold">{player.display_name}</h1>
-          <p class="text-sm opacity-90 mt-1">
+          <p class="text-sm opacity-90">
             {player.jersey_number ? `Jersey #${player.jersey_number}` : clubConfig.club.name}
             {player.preferred_positions ? ` · ${player.preferred_positions}` : ''}
           </p>
+
+          {teamHistory.length > 0 && (
+            <div class="flex flex-wrap justify-center sm:justify-start gap-2 pt-1">
+              {teamHistory.map((h) => (
+                <a
+                  href={`/teams/${h.team_slug}?season=${h.season_id}`}
+                  class="px-2.5 py-1 rounded-md bg-white/15 hover:bg-white/25 text-xs font-bold transition"
+                >
+                  {h.season_year}: {h.team_name}
+                  {h.role === 'captain' ? ' (C)' : ''}
+                </a>
+              ))}
+            </div>
+          )}
+
+          {awardsList.length > 0 && (
+            <div class="flex flex-wrap justify-center sm:justify-start gap-2 pt-1">
+              {awardsList.map((award) => (
+                <span
+                  class="px-2.5 py-1 rounded-full text-xs font-extrabold text-neutral-900 shadow-xs"
+                  style="background-color: var(--club-accent);"
+                >
+                  ★ {award}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      {player.bio_markdown && (
+      <!-- Bio -->
+      {player.bio_markdown && player.hide_bio !== 1 && (
         <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
           <div set:html={renderMarkdown(player.bio_markdown)} />
         </section>
       )}
 
-      <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
-        <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
-          Season Statistics
-        </h2>
-        {seasonStats.length === 0 ? (
-          <p class="text-sm text-neutral-500">No recorded match stats yet.</p>
-        ) : (
+      <!-- Career Highs, Positions Played & Season Stats -->
+      {player.hide_stats !== 1 && (
+        <>
+          {careerGames > 0 && (
+            <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6 space-y-4">
+              <h2 class="club-heading text-2xl font-bold" style="color: var(--club-primary);">
+                Career Snapshot &amp; Positions
+              </h2>
+              <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 text-center">
+                <div class="rounded-lg bg-neutral-50 border border-neutral-200 p-3">
+                  <div class="text-[11px] uppercase font-bold text-neutral-500">Games</div>
+                  <div class="text-xl font-extrabold">{careerGames}</div>
+                </div>
+                <div class="rounded-lg bg-neutral-50 border border-neutral-200 p-3">
+                  <div class="text-[11px] uppercase font-bold text-neutral-500">Hits</div>
+                  <div class="text-xl font-extrabold">{careerH}</div>
+                </div>
+                <div class="rounded-lg bg-neutral-50 border border-neutral-200 p-3">
+                  <div class="text-[11px] uppercase font-bold text-neutral-500">Runs</div>
+                  <div class="text-xl font-extrabold">{careerR}</div>
+                </div>
+                <div class="rounded-lg bg-neutral-50 border border-neutral-200 p-3">
+                  <div class="text-[11px] uppercase font-bold text-neutral-500">HR / RBI</div>
+                  <div class="text-xl font-extrabold">{careerHR} / {careerRBI}</div>
+                </div>
+                <div class="rounded-lg bg-neutral-50 border border-neutral-200 p-3">
+                  <div class="text-[11px] uppercase font-bold text-neutral-500">AVG</div>
+                  <div class="text-xl font-mono font-extrabold">{careerAvg}</div>
+                </div>
+                <div class="rounded-lg bg-neutral-50 border border-neutral-200 p-3">
+                  <div class="text-[11px] uppercase font-bold text-neutral-500">OBP</div>
+                  <div class="text-xl font-mono font-extrabold" style="color: var(--club-primary);">{careerObp}</div>
+                </div>
+              </div>
+
+              {positionCounts.length > 0 && (
+                <div class="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                  <span class="font-bold uppercase text-neutral-500">Positions Played:</span>
+                  {positionCounts.map((pc) => (
+                    <span class="px-2.5 py-1 rounded-md bg-neutral-100 border border-neutral-200 font-semibold text-neutral-800">
+                      {pc.position} <span class="text-neutral-500">({pc.count})</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+            <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
+              Season Statistics
+            </h2>
+            {seasonStats.length === 0 ? (
+              <p class="text-sm text-neutral-500">No recorded match stats yet.</p>
+            ) : (
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                  <thead>
+                    <tr class="border-b border-neutral-200 text-xs uppercase text-neutral-500">
+                      <th class="py-2">Season</th>
+                      <th class="py-2">Team</th>
+                      <th class="py-2 text-right">G</th>
+                      <th class="py-2 text-right">Bench</th>
+                      <th class="py-2 text-right">AB</th>
+                      <th class="py-2 text-right">R</th>
+                      <th class="py-2 text-right">H</th>
+                      <th class="py-2 text-right">RBI</th>
+                      <th class="py-2 text-right">HR</th>
+                      <th class="py-2 text-right">BB</th>
+                      <th class="py-2 text-right">AVG</th>
+                      <th class="py-2 text-right">OBP</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-neutral-100">
+                    {seasonStats.map((s) => (
+                      <tr>
+                        <td class="py-2 font-semibold">{s.season_year ?? '-'}</td>
+                        <td class="py-2">{s.team_name}</td>
+                        <td class="py-2 text-right">{s.games_played}</td>
+                        <td class="py-2 text-right">{s.bench_starts}</td>
+                        <td class="py-2 text-right">{s.ab}</td>
+                        <td class="py-2 text-right">{s.r}</td>
+                        <td class="py-2 text-right">{s.h}</td>
+                        <td class="py-2 text-right">{s.rbi}</td>
+                        <td class="py-2 text-right">{s.hr}</td>
+                        <td class="py-2 text-right">{s.bb}</td>
+                        <td class="py-2 text-right font-mono font-bold">{Number(s.avg).toFixed(3)}</td>
+                        <td class="py-2 text-right font-mono font-bold" style="color: var(--club-primary);">
+                          {Number(s.obp).toFixed(3)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      )}
+
+      <!-- Games Played Log -->
+      {player.hide_games !== 1 && gamesPlayed.length > 0 && (
+        <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+          <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
+            Games Played ({gamesPlayed.length})
+          </h2>
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-left">
               <thead>
                 <tr class="border-b border-neutral-200 text-xs uppercase text-neutral-500">
-                  <th class="py-2">Season</th>
-                  <th class="py-2">Team</th>
-                  <th class="py-2 text-right">G</th>
-                  <th class="py-2 text-right">Bench</th>
-                  <th class="py-2 text-right">AB</th>
+                  <th class="py-2">Date</th>
+                  <th class="py-2">Fixture</th>
+                  <th class="py-2">Result</th>
+                  <th class="py-2">Pos</th>
+                  <th class="py-2 text-right">H-AB</th>
                   <th class="py-2 text-right">R</th>
-                  <th class="py-2 text-right">H</th>
                   <th class="py-2 text-right">RBI</th>
                   <th class="py-2 text-right">HR</th>
                   <th class="py-2 text-right">BB</th>
-                  <th class="py-2 text-right">AVG</th>
-                  <th class="py-2 text-right">OBP</th>
+                  <th class="py-2 text-right">Links</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-neutral-100">
-                {seasonStats.map((s) => (
-                  <tr>
-                    <td class="py-2 font-semibold">{s.season_year ?? '-'}</td>
-                    <td class="py-2">{s.team_name}</td>
-                    <td class="py-2 text-right">{s.games_played}</td>
-                    <td class="py-2 text-right">{s.bench_starts}</td>
-                    <td class="py-2 text-right">{s.ab}</td>
-                    <td class="py-2 text-right">{s.r}</td>
-                    <td class="py-2 text-right">{s.h}</td>
-                    <td class="py-2 text-right">{s.rbi}</td>
-                    <td class="py-2 text-right">{s.hr}</td>
-                    <td class="py-2 text-right">{s.bb}</td>
-                    <td class="py-2 text-right font-mono font-bold">{Number(s.avg).toFixed(3)}</td>
-                    <td class="py-2 text-right font-mono font-bold" style="color: var(--club-primary);">
-                      {Number(s.obp).toFixed(3)}
-                    </td>
-                  </tr>
-                ))}
+                {gamesPlayed.map((g) => {
+                  const hasScore = g.runs_for !== null && g.runs_against !== null;
+                  const resultLabel = hasScore
+                    ? g.runs_for! > g.runs_against!
+                      ? `W ${g.runs_for}-${g.runs_against}`
+                      : g.runs_for! < g.runs_against!
+                        ? `L ${g.runs_for}-${g.runs_against}`
+                        : `T ${g.runs_for}-${g.runs_against}`
+                    : '-';
+                  const isWin = hasScore && g.runs_for! > g.runs_against!;
+                  return (
+                    <tr class="hover:bg-neutral-50">
+                      <td class="py-2 text-xs text-neutral-500 whitespace-nowrap">{g.start_time.slice(0, 10)}</td>
+                      <td class="py-2 font-semibold">
+                        <a href={`/fixtures/${g.event_slug}`} class="hover:underline">
+                          {g.title}
+                        </a>
+                      </td>
+                      <td class="py-2 whitespace-nowrap">
+                        {hasScore ? (
+                          <span
+                            class={`px-2 py-0.5 rounded text-xs font-bold ${
+                              isWin ? 'bg-emerald-100 text-emerald-900' : 'bg-neutral-100 text-neutral-700'
+                            }`}
+                          >
+                            {resultLabel}
+                          </span>
+                        ) : (
+                          <span class="text-xs text-neutral-400">-</span>
+                        )}
+                      </td>
+                      <td class="py-2 text-xs text-neutral-600">{g.position || '-'}</td>
+                      <td class="py-2 text-right font-mono">{g.h}-{g.ab}</td>
+                      <td class="py-2 text-right font-mono">{g.r}</td>
+                      <td class="py-2 text-right font-mono">{g.rbi}</td>
+                      <td class="py-2 text-right font-mono">{g.hr}</td>
+                      <td class="py-2 text-right font-mono">{g.bb}</td>
+                      <td class="py-2 text-right whitespace-nowrap space-x-2 text-xs font-semibold">
+                        <a href={`/fixtures/${g.event_slug}`} class="underline" style="color: var(--club-primary);">
+                          Box Score
+                        </a>
+                        {g.report_slug && (
+                          <a
+                            href={`/reports/${g.report_slug}`}
+                            class="px-2 py-0.5 rounded text-neutral-900 hover:opacity-90"
+                            style="background-color: var(--club-tint);"
+                          >
+                            Write-Up
+                          </a>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   )}
 </BaseLayout>

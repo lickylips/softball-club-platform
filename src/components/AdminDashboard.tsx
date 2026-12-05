@@ -30,6 +30,7 @@ interface Team {
 
 interface Player {
   id: number;
+  slug?: string;
   display_name: string;
   first_name: string;
   last_name: string;
@@ -37,7 +38,13 @@ interface Player {
   ball_size: '' | '11' | '12';
   gender: '' | 'M' | 'F';
   preferred_positions: string;
+  bio_markdown?: string;
+  photo_url?: string;
+  awards?: string;
   is_active: number;
+  hide_stats?: number;
+  hide_games?: number;
+  hide_bio?: number;
 }
 
 interface ClubEvent {
@@ -156,19 +163,32 @@ export default function AdminDashboard({
   const [uploadingLogo, setUploadingLogo] = useState(false);
 
   // Player form
+  const [plEditId, setPlEditId] = useState<number | null>(null);
   const [plFirst, setPlFirst] = useState('');
   const [plLast, setPlLast] = useState('');
+  const [plDisplay, setPlDisplay] = useState('');
   const [plJersey, setPlJersey] = useState('');
   const [plBallSize, setPlBallSize] = useState<'' | '11' | '12'>('12');
   const [plGender, setPlGender] = useState<'' | 'M' | 'F'>('M');
   const [plPositions, setPlPositions] = useState('');
+  const [plPhotoUrl, setPlPhotoUrl] = useState('');
+  const [plAwards, setPlAwards] = useState('');
+  const [plBio, setPlBio] = useState('');
+  const [plIsActive, setPlIsActive] = useState(true);
+  const [plHideStats, setPlHideStats] = useState(false);
+  const [plHideGames, setPlHideGames] = useState(false);
+  const [plHideBio, setPlHideBio] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  // Quick Add Season Year
+  const [newSeasonYear, setNewSeasonYear] = useState('');
 
   // Roster role / exemption tags
   const [rosterTags, setRosterTags] = useState<RosterTag[]>([]);
   const [rtSeasonId, setRtSeasonId] = useState('');
   const [rtTeamId, setRtTeamId] = useState('');
   const [rtPlayerId, setRtPlayerId] = useState('');
-  const [rtRole, setRtRole] = useState<'player' | 'captain' | 'coach' | 'exemption' | 'visitor'>('exemption');
+  const [rtRole, setRtRole] = useState<'player' | 'captain' | 'coach' | 'exemption' | 'visitor'>('player');
 
   // Box score editor
   const [selectedEventId, setSelectedEventId] = useState('');
@@ -409,30 +429,118 @@ export default function AdminDashboard({
     setTmIsClub(t.is_club_team === 1);
   };
 
-  const handleCreatePlayer = async (e: React.FormEvent) => {
+  const resetPlayerForm = () => {
+    setPlEditId(null);
+    setPlFirst('');
+    setPlLast('');
+    setPlDisplay('');
+    setPlJersey('');
+    setPlBallSize('12');
+    setPlGender('M');
+    setPlPositions('');
+    setPlPhotoUrl('');
+    setPlAwards('');
+    setPlBio('');
+    setPlIsActive(true);
+    setPlHideStats(false);
+    setPlHideGames(false);
+    setPlHideBio(false);
+  };
+
+  const startEditPlayer = (p: Player) => {
+    setPlEditId(p.id);
+    setPlFirst(p.first_name || p.display_name);
+    setPlLast(p.last_name || '');
+    setPlDisplay(p.display_name || '');
+    setPlJersey(p.jersey_number || '');
+    setPlBallSize(p.ball_size || '');
+    setPlGender(p.gender || '');
+    setPlPositions(p.preferred_positions || '');
+    setPlPhotoUrl(p.photo_url || '');
+    setPlAwards(p.awards || '');
+    setPlBio(p.bio_markdown || '');
+    setPlIsActive(p.is_active === 1);
+    setPlHideStats(p.hide_stats === 1);
+    setPlHideGames(p.hide_games === 1);
+    setPlHideBio(p.hide_bio === 1);
+    setRtPlayerId(String(p.id));
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('folder', 'players');
+      const res = await fetch('/api/admin/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (res.ok && data.url) {
+        setPlPhotoUrl(data.url);
+        flash('Photo uploaded! Click Update Player / Add Player to save.');
+      } else {
+        flash(data.error || 'Error uploading photo');
+      }
+    } catch {
+      flash('Error uploading photo');
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSavePlayer = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch('/api/admin/players', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        id: plEditId ?? undefined,
         first_name: plFirst,
         last_name: plLast,
+        display_name: plDisplay || undefined,
         jersey_number: plJersey,
         ball_size: plBallSize,
         gender: plGender,
         preferred_positions: plPositions,
-        is_active: 1,
+        photo_url: plPhotoUrl,
+        awards: plAwards,
+        bio_markdown: plBio,
+        is_active: plIsActive ? 1 : 0,
+        hide_stats: plHideStats ? 1 : 0,
+        hide_games: plHideGames ? 1 : 0,
+        hide_bio: plHideBio ? 1 : 0,
       }),
     });
     if (res.ok) {
-      setPlFirst('');
-      setPlLast('');
-      setPlJersey('');
-      setPlPositions('');
-      flash('Player added to roster!');
+      flash(plEditId ? 'Player profile updated!' : 'Player added to roster!');
+      resetPlayerForm();
       await loadAll();
     } else {
       flash('Error saving player');
+    }
+  };
+
+  const handleAddSeason = async () => {
+    const yr = Number(newSeasonYear);
+    if (!yr || yr < 1990 || yr > 2100) {
+      flash('Enter a valid 4-digit year (e.g. 2024 or 2027).');
+      return;
+    }
+    const res = await fetch('/api/admin/seasons', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ year: yr, name: `${yr} Season` }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setNewSeasonYear('');
+      flash(`Added ${yr} Season!`);
+      await loadAll();
+      if (data.season?.id) setRtSeasonId(String(data.season.id));
+    } else {
+      flash('Error adding season');
     }
   };
 
@@ -1163,15 +1271,35 @@ export default function AdminDashboard({
 
           {tab === 'roster' && (
             <div className="space-y-6">
-              <div className="grid gap-6 lg:grid-cols-2">
-                <form onSubmit={handleCreatePlayer} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
-                  <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
-                    Add Player
-                  </h2>
+              <div className="grid gap-6 lg:grid-cols-2 items-start">
+                <form onSubmit={handleSavePlayer} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                      {plEditId ? `Edit Player: ${plDisplay || plFirst}` : 'Add Player'}
+                    </h2>
+                    {plEditId && (
+                      <button
+                        type="button"
+                        onClick={resetPlayerForm}
+                        className="px-2.5 py-1 rounded-lg border border-neutral-300 text-xs font-semibold"
+                      >
+                        Cancel Edit
+                      </button>
+                    )}
+                  </div>
+
                   <div className="grid grid-cols-2 gap-3">
                     <input required value={plFirst} onChange={(e) => setPlFirst(e.target.value)} placeholder="First Name" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
                     <input value={plLast} onChange={(e) => setPlLast(e.target.value)} placeholder="Last Name" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
                   </div>
+
+                  <input
+                    value={plDisplay}
+                    onChange={(e) => setPlDisplay(e.target.value)}
+                    placeholder="Public Display Name (optional, defaults to First + Last)"
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                  />
+
                   <div className="grid grid-cols-3 gap-3">
                     <input value={plJersey} onChange={(e) => setPlJersey(e.target.value)} placeholder="Jersey #" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
                     <select value={plGender} onChange={(e) => setPlGender(e.target.value as '' | 'M' | 'F')} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
@@ -1185,41 +1313,180 @@ export default function AdminDashboard({
                       <option value="">Unspecified</option>
                     </select>
                   </div>
+
                   <input value={plPositions} onChange={(e) => setPlPositions(e.target.value)} placeholder="Preferred Positions (e.g. SS, 2B, CF)" className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+
+                  {/* Player Photo Upload */}
+                  <div className="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase text-neutral-500">Player Photo</span>
+                      <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-neutral-300 text-xs font-semibold text-neutral-700 hover:bg-neutral-100">
+                        <Upload size={13} />
+                        {uploadingPhoto ? 'Uploading...' : 'Upload Photo'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handlePhotoUpload}
+                          disabled={uploadingPhoto}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {plPhotoUrl ? (
+                        <img
+                          src={plPhotoUrl}
+                          alt={plDisplay || plFirst || 'Player photo'}
+                          className="h-12 w-12 rounded-full border border-neutral-200 bg-white object-cover shrink-0"
+                        />
+                      ) : (
+                        <div className="h-12 w-12 rounded-full border border-dashed border-neutral-300 bg-white flex items-center justify-center text-[10px] text-neutral-400 shrink-0">
+                          No photo
+                        </div>
+                      )}
+                      <input
+                        value={plPhotoUrl}
+                        onChange={(e) => setPlPhotoUrl(e.target.value)}
+                        placeholder="/media/players/... or https://..."
+                        className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
+                      Club Awards &amp; Honors (comma-separated)
+                    </label>
+                    <input
+                      value={plAwards}
+                      onChange={(e) => setPlAwards(e.target.value)}
+                      placeholder="e.g. 2025 Most Improved, 2026 Golden Glove, Captain"
+                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
+                      Player Bio (Markdown)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={plBio}
+                      onChange={(e) => setPlBio(e.target.value)}
+                      placeholder="Short player bio or career highlights..."
+                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+
+                  {/* Selective Visibility Toggles */}
+                  <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3 space-y-2">
+                    <div className="text-[11px] font-bold uppercase text-neutral-500">
+                      Profile Visibility Controls
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-2 text-xs font-medium text-neutral-700">
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={plIsActive} onChange={(e) => setPlIsActive(e.target.checked)} />
+                        Show on Public Roster (/players)
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={plHideGames} onChange={(e) => setPlHideGames(e.target.checked)} />
+                        Hide Games Played Log
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={plHideStats} onChange={(e) => setPlHideStats(e.target.checked)} />
+                        Hide Stats &amp; Career Highs
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={plHideBio} onChange={(e) => setPlHideBio(e.target.checked)} />
+                        Hide Bio Section
+                      </label>
+                    </div>
+                  </div>
+
                   <button type="submit" className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2" style={{ backgroundColor: 'var(--club-primary)' }}>
-                    <Plus size={16} /> Add to Squad
+                    {plEditId ? <><Save size={16} /> Update Player</> : <><Plus size={16} /> Add to Squad</>}
                   </button>
                 </form>
 
                 <div className="bg-white rounded-xl border border-neutral-200 p-6">
-                  <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
+                  <h2 className="club-heading text-xl font-bold mb-1" style={{ color: 'var(--club-primary)' }}>
                     Squad Roster ({players.length})
                   </h2>
-                  <ul className="divide-y divide-neutral-200 max-h-96 overflow-y-auto text-sm">
+                  <p className="text-xs text-neutral-500 mb-3">
+                    Click the pencil icon next to any player to edit their profile, upload a photo, set visibility toggles, or assign historical seasons.
+                  </p>
+                  <ul className="divide-y divide-neutral-200 max-h-[580px] overflow-y-auto text-sm">
                     {players.map((p) => (
-                      <li key={p.id} className="py-2 flex justify-between">
-                        <span className="font-medium">
-                          {p.display_name} {p.jersey_number ? `#${p.jersey_number}` : ''}
-                        </span>
-                        <span className="text-xs text-neutral-500">
-                          {p.gender || '-'} · {p.ball_size ? `${p.ball_size}"` : '-'} · {p.preferred_positions || 'Any'}
-                        </span>
+                      <li key={p.id} className="py-2 flex items-center justify-between gap-2 hover:bg-neutral-50 px-1 rounded">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {p.photo_url ? (
+                            <img src={p.photo_url} alt={p.display_name} className="h-8 w-8 rounded-full object-cover border border-neutral-200 shrink-0" loading="lazy" />
+                          ) : (
+                            <span className="h-8 w-8 rounded-full bg-neutral-100 border border-neutral-200 flex items-center justify-center text-[10px] font-bold text-neutral-500 shrink-0">
+                              {p.jersey_number ? `#${p.jersey_number}` : p.display_name.slice(0, 2).toUpperCase()}
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-semibold truncate flex items-center gap-1.5">
+                              <span>{p.display_name} {p.jersey_number ? `#${p.jersey_number}` : ''}</span>
+                              {p.is_active === 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-neutral-200 text-neutral-700 text-[10px] font-bold uppercase">
+                                  Hidden
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-neutral-500 truncate">
+                              {p.gender || '-'} · {p.ball_size ? `${p.ball_size}"` : '-'} · {p.preferred_positions || 'Any'}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => startEditPlayer(p)}
+                          className="p-1.5 rounded hover:bg-neutral-200 text-neutral-700 shrink-0"
+                          title="Edit player profile"
+                        >
+                          <Pencil size={14} />
+                        </button>
                       </li>
                     ))}
                   </ul>
                 </div>
               </div>
 
+              {/* Historical Seasons & Team Assignments / Squad Tags */}
               <div className="grid gap-6 lg:grid-cols-2">
                 <form onSubmit={handleSaveRosterTag} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
                   <div>
                     <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
-                      Squad Tags (Exemption / Visitor / Captain)
+                      Season &amp; Team History / Squad Tags
                     </h2>
                     <p className="text-xs text-neutral-500 mt-1">
-                      Players who played more games for another club squad in the same season are automatically tagged as Exemption. Use this form to explicitly mark Visitors, Exemptions, Captains, or Squad assignments.
+                      Assign a player to a historical or current season &amp; Dragons squad (e.g. 2025 Dragons Green, 2026 Dragons Gold), or tag them as Captain, Exemption, or Visitor.
                     </p>
                   </div>
+
+                  {/* Quick Add Season Year */}
+                  <div className="flex items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 p-2.5">
+                    <input
+                      type="number"
+                      min="1990"
+                      max="2100"
+                      value={newSeasonYear}
+                      onChange={(e) => setNewSeasonYear(e.target.value)}
+                      placeholder="Add season year (e.g. 2024 or 2027)"
+                      className="flex-1 rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddSeason}
+                      className="px-3 py-1.5 rounded-md text-xs font-bold text-white shrink-0"
+                      style={{ backgroundColor: 'var(--club-primary)' }}
+                    >
+                      + Add Season
+                    </button>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-3">
                     <select value={rtSeasonId} onChange={(e) => setRtSeasonId(e.target.value)} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
                       {seasons.map((s) => (
@@ -1239,34 +1506,34 @@ export default function AdminDashboard({
                       ))}
                     </select>
                     <select value={rtRole} onChange={(e) => setRtRole(e.target.value as RosterTag['role'])} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+                      <option value="player">Regular Squad Player</option>
+                      <option value="captain">Captain</option>
+                      <option value="coach">Coach</option>
                       <option value="exemption">Exemption</option>
                       <option value="visitor">Visitor</option>
-                      <option value="captain">Captain</option>
-                      <option value="player">Regular Squad Player</option>
-                      <option value="coach">Coach</option>
                     </select>
                   </div>
                   <button type="submit" className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2" style={{ backgroundColor: 'var(--club-primary)' }}>
-                    <Save size={16} /> Save Squad Tag
+                    <Save size={16} /> Save Season Assignment
                   </button>
                 </form>
 
                 <div className="bg-white rounded-xl border border-neutral-200 p-6">
                   <h2 className="club-heading text-xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
-                    Explicit Squad Tags ({rosterTags.length})
+                    Saved Season &amp; Squad Assignments ({rosterTags.length})
                   </h2>
                   {rosterTags.length === 0 ? (
                     <p className="text-xs text-neutral-500">
-                      No manual overrides yet. Cross-squad fill-ins are still highlighted as Exemptions automatically on each team page.
+                      No explicit season assignments yet. Players&apos; box score appearances still link them automatically, and cross-squad fill-ins are highlighted as Exemptions.
                     </p>
                   ) : (
-                    <ul className="divide-y divide-neutral-200 max-h-64 overflow-y-auto text-sm">
+                    <ul className="divide-y divide-neutral-200 max-h-72 overflow-y-auto text-sm">
                       {rosterTags.map((tag) => (
                         <li key={`${tag.season_id}-${tag.team_id}-${tag.player_id}`} className="py-2 flex items-center justify-between gap-2">
                           <div>
                             <span className="font-semibold">{tag.player_name}</span>
                             <span className="text-xs text-neutral-500 ml-2">
-                              {tag.team_name} ({tag.season_year})
+                              {tag.season_year} · {tag.team_name}
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
@@ -1277,7 +1544,7 @@ export default function AdminDashboard({
                               type="button"
                               onClick={() => handleDeleteRosterTag(tag)}
                               className="p-1 text-neutral-400 hover:text-red-600"
-                              title="Remove tag"
+                              title="Remove assignment"
                             >
                               <Trash2 size={14} />
                             </button>

@@ -22,10 +22,15 @@ export const POST: APIRoute = async ({ locals, request }) => {
     gender?: '' | 'M' | 'F';
     preferred_positions?: string;
     bio_markdown?: string;
+    photo_url?: string;
+    awards?: string;
     is_active?: number;
+    hide_stats?: number;
+    hide_games?: number;
+    hide_bio?: number;
   };
 
-  if (!body.first_name) {
+  if (!body.first_name?.trim()) {
     return new Response(JSON.stringify({ error: 'first_name is required' }), { status: 400 });
   }
 
@@ -36,8 +41,10 @@ export const POST: APIRoute = async ({ locals, request }) => {
       .prepare(
         `UPDATE players
          SET first_name = ?1, last_name = ?2, display_name = ?3, jersey_number = ?4,
-             ball_size = ?5, gender = ?6, preferred_positions = ?7, bio_markdown = ?8, is_active = ?9
-         WHERE id = ?10`
+             ball_size = ?5, gender = ?6, preferred_positions = ?7, bio_markdown = ?8,
+             photo_url = ?9, awards = ?10, is_active = ?11,
+             hide_stats = ?12, hide_games = ?13, hide_bio = ?14
+         WHERE id = ?15`
       )
       .bind(
         body.first_name.trim(),
@@ -46,9 +53,14 @@ export const POST: APIRoute = async ({ locals, request }) => {
         (body.jersey_number || '').trim(),
         body.ball_size || '',
         body.gender || '',
-        body.preferred_positions || '',
+        (body.preferred_positions || '').trim(),
         body.bio_markdown || '',
+        (body.photo_url || '').trim(),
+        (body.awards || '').trim(),
         body.is_active ?? 1,
+        body.hide_stats ? 1 : 0,
+        body.hide_games ? 1 : 0,
+        body.hide_bio ? 1 : 0,
         body.id
       )
       .run();
@@ -60,8 +72,8 @@ export const POST: APIRoute = async ({ locals, request }) => {
   const slug = slugify(displayName);
   const res = await db
     .prepare(
-      `INSERT INTO players (slug, first_name, last_name, display_name, jersey_number, ball_size, gender, preferred_positions, bio_markdown, is_active)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`
+      `INSERT INTO players (slug, first_name, last_name, display_name, jersey_number, ball_size, gender, preferred_positions, bio_markdown, photo_url, awards, is_active, hide_stats, hide_games, hide_bio)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)`
     )
     .bind(
       slug,
@@ -71,9 +83,14 @@ export const POST: APIRoute = async ({ locals, request }) => {
       (body.jersey_number || '').trim(),
       body.ball_size || '',
       body.gender || '',
-      body.preferred_positions || '',
+      (body.preferred_positions || '').trim(),
       body.bio_markdown || '',
-      body.is_active ?? 1
+      (body.photo_url || '').trim(),
+      (body.awards || '').trim(),
+      body.is_active ?? 1,
+      body.hide_stats ? 1 : 0,
+      body.hide_games ? 1 : 0,
+      body.hide_bio ? 1 : 0
     )
     .run();
 
