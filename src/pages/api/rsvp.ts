@@ -26,7 +26,10 @@ export const GET: APIRoute = async ({ locals, url }) => {
        LEFT JOIN venues ev_v ON ev_v.id = e.venue_id
        LEFT JOIN venues tv ON tv.id = t.home_venue_id
        LEFT JOIN venues ov ON ov.id = opp.home_venue_id
-       ORDER BY CASE WHEN e.status = 'scheduled' THEN 0 ELSE 1 END, e.start_time DESC
+       ORDER BY
+         CASE WHEN e.status = 'scheduled' AND date(e.start_time) >= date('now') THEN 0 ELSE 1 END ASC,
+         CASE WHEN e.status = 'scheduled' AND date(e.start_time) >= date('now') THEN e.start_time END ASC,
+         e.start_time DESC
        LIMIT 30`
     )
     .all();

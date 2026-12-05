@@ -14,7 +14,10 @@ export const GET: APIRoute = async ({ locals, url }) => {
          FROM events e
          LEFT JOIN teams t ON t.id = e.team_id
          LEFT JOIN teams opp ON opp.id = e.opponent_team_id
-         ORDER BY CASE WHEN e.status = 'scheduled' THEN 0 ELSE 1 END, e.start_time DESC
+         ORDER BY
+           CASE WHEN e.status = 'scheduled' AND date(e.start_time) >= date('now') THEN 0 ELSE 1 END ASC,
+           CASE WHEN e.status = 'scheduled' AND date(e.start_time) >= date('now') THEN e.start_time END ASC,
+           e.start_time DESC
          LIMIT 80`
       )
       .all(),
