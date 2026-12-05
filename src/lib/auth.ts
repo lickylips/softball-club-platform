@@ -60,7 +60,17 @@ export async function resolveUserRole(
     .bind(normalized)
     .first<{ role: UserRole }>();
 
-  return row?.role ?? null;
+  if (row?.role) {
+    return row.role;
+  }
+
+  // Fall back to players table: any player with a matching email can sign in with 'player' role
+  const playerRow = await db
+    .prepare("SELECT id FROM players WHERE LOWER(TRIM(COALESCE(email, ''))) = ?1 LIMIT 1")
+    .bind(normalized)
+    .first<{ id: number }>();
+
+  return playerRow ? 'player' : null;
 }
 
 export async function createSession(

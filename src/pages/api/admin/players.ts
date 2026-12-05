@@ -24,6 +24,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
     bio_markdown?: string;
     photo_url?: string;
     awards?: string;
+    email?: string;
     is_active?: number;
     hide_stats?: number;
     hide_games?: number;
@@ -35,6 +36,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
   }
 
   const displayName = (body.display_name || `${body.first_name} ${body.last_name || ''}`).trim();
+  const normalizedEmail = (body.email || '').trim().toLowerCase();
 
   if (body.id) {
     await db
@@ -42,9 +44,9 @@ export const POST: APIRoute = async ({ locals, request }) => {
         `UPDATE players
          SET first_name = ?1, last_name = ?2, display_name = ?3, jersey_number = ?4,
              ball_size = ?5, gender = ?6, preferred_positions = ?7, bio_markdown = ?8,
-             photo_url = ?9, awards = ?10, is_active = ?11,
-             hide_stats = ?12, hide_games = ?13, hide_bio = ?14
-         WHERE id = ?15`
+             photo_url = ?9, awards = ?10, email = ?11, is_active = ?12,
+             hide_stats = ?13, hide_games = ?14, hide_bio = ?15
+         WHERE id = ?16`
       )
       .bind(
         body.first_name.trim(),
@@ -57,6 +59,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
         body.bio_markdown || '',
         (body.photo_url || '').trim(),
         (body.awards || '').trim(),
+        normalizedEmail,
         body.is_active ?? 1,
         body.hide_stats ? 1 : 0,
         body.hide_games ? 1 : 0,
@@ -72,8 +75,8 @@ export const POST: APIRoute = async ({ locals, request }) => {
   const slug = slugify(displayName);
   const res = await db
     .prepare(
-      `INSERT INTO players (slug, first_name, last_name, display_name, jersey_number, ball_size, gender, preferred_positions, bio_markdown, photo_url, awards, is_active, hide_stats, hide_games, hide_bio)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)`
+      `INSERT INTO players (slug, first_name, last_name, display_name, jersey_number, ball_size, gender, preferred_positions, bio_markdown, photo_url, awards, email, is_active, hide_stats, hide_games, hide_bio)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)`
     )
     .bind(
       slug,
@@ -87,6 +90,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
       body.bio_markdown || '',
       (body.photo_url || '').trim(),
       (body.awards || '').trim(),
+      normalizedEmail,
       body.is_active ?? 1,
       body.hide_stats ? 1 : 0,
       body.hide_games ? 1 : 0,

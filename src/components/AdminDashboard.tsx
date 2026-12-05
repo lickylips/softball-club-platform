@@ -41,6 +41,7 @@ interface Player {
   bio_markdown?: string;
   photo_url?: string;
   awards?: string;
+  email?: string;
   is_active: number;
   hide_stats?: number;
   hide_games?: number;
@@ -178,6 +179,7 @@ export default function AdminDashboard({
   const [plPositions, setPlPositions] = useState('');
   const [plPhotoUrl, setPlPhotoUrl] = useState('');
   const [plAwards, setPlAwards] = useState('');
+  const [plEmail, setPlEmail] = useState('');
   const [plBio, setPlBio] = useState('');
   const [plIsActive, setPlIsActive] = useState(true);
   const [plHideStats, setPlHideStats] = useState(false);
@@ -497,6 +499,7 @@ export default function AdminDashboard({
     setPlPositions('');
     setPlPhotoUrl('');
     setPlAwards('');
+    setPlEmail('');
     setPlBio('');
     setPlIsActive(true);
     setPlHideStats(false);
@@ -515,6 +518,7 @@ export default function AdminDashboard({
     setPlPositions(p.preferred_positions || '');
     setPlPhotoUrl(p.photo_url || '');
     setPlAwards(p.awards || '');
+    setPlEmail(p.email || '');
     setPlBio(p.bio_markdown || '');
     setPlIsActive(p.is_active === 1);
     setPlHideStats(p.hide_stats === 1);
@@ -563,6 +567,7 @@ export default function AdminDashboard({
         preferred_positions: plPositions,
         photo_url: plPhotoUrl,
         awards: plAwards,
+        email: plEmail,
         bio_markdown: plBio,
         is_active: plIsActive ? 1 : 0,
         hide_stats: plHideStats ? 1 : 0,
@@ -1426,6 +1431,19 @@ export default function AdminDashboard({
                     className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
                   />
 
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
+                      Player Email (for Google / GitHub sign-in, hidden from public)
+                    </label>
+                    <input
+                      type="email"
+                      value={plEmail}
+                      onChange={(e) => setPlEmail(e.target.value)}
+                      placeholder="player@gmail.com (grants Player login automatically)"
+                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+
                   <div className="grid grid-cols-3 gap-3">
                     <input value={plJersey} onChange={(e) => setPlJersey(e.target.value)} placeholder="Jersey #" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
                     <select value={plGender} onChange={(e) => setPlGender(e.target.value as '' | 'M' | 'F')} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
@@ -1555,6 +1573,11 @@ export default function AdminDashboard({
                           <div className="min-w-0">
                             <div className="font-semibold truncate flex items-center gap-1.5">
                               <span>{p.display_name} {p.jersey_number ? `#${p.jersey_number}` : ''}</span>
+                              {p.email && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
+                                  Login
+                                </span>
+                              )}
                               {p.is_active === 0 && (
                                 <span className="px-1.5 py-0.5 rounded bg-neutral-200 text-neutral-700 text-[10px] font-bold uppercase">
                                   Hidden

@@ -105,6 +105,15 @@ export const GET: APIRoute = async ({ locals, url }) => {
     }
   }
 
+  let signedInPlayerId: number | null = null;
+  if (locals.user?.email) {
+    const matchedPlayer = await db
+      .prepare("SELECT id FROM players WHERE LOWER(TRIM(COALESCE(email, ''))) = ?1 LIMIT 1")
+      .bind(locals.user.email.trim().toLowerCase())
+      .first<{ id: number }>();
+    signedInPlayerId = matchedPlayer?.id ?? null;
+  }
+
   return new Response(
     JSON.stringify({
       events,
@@ -113,6 +122,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       clubTeams: clubTeamsRes.results ?? [],
       rsvps,
       publishedLineup,
+      signedInPlayerId,
       requireJoinCode: Boolean(clubConfig.rsvp?.requireJoinCode),
     }),
     { headers: { 'Content-Type': 'application/json' } }
