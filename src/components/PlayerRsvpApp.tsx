@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, HelpCircle, X, Users } from 'lucide-react';
+import { clubConfig } from '../lib/clubConfig';
+import DugoutLineupBoard from './DugoutLineupBoard';
 
 interface EventItem {
   id: number;
@@ -338,28 +340,38 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
 
       {/* Published Final Lineup */}
       {publishedLineup && publishedLineup.slots.length > 0 && (
-        <div className="bg-white rounded-xl shadow-sm border-2 p-6" style={{ borderColor: 'var(--club-primary)' }}>
-          <h2 className="club-heading text-2xl font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
-            Published Matchday Lineup
-          </h2>
-          <ol className="divide-y divide-neutral-200 text-sm">
-            {publishedLineup.slots
-              .filter((s) => s.role !== 'bench')
-              .map((s, idx) => (
-                <li key={s.player_id} className="py-2 flex items-center justify-between">
-                  <div className="font-semibold">
-                    <span className="inline-block w-6 text-neutral-400 font-mono">{idx + 1}.</span>
-                    {s.display_name} {s.jersey_number ? `#${s.jersey_number}` : ''}
-                  </div>
-                  <span
-                    className="px-2.5 py-0.5 rounded font-bold text-xs text-neutral-900"
-                    style={{ backgroundColor: 'var(--club-tint)' }}
-                  >
-                    {s.fielding_position || s.role.toUpperCase()}
-                  </span>
-                </li>
-              ))}
-          </ol>
+        <div className="bg-white rounded-xl shadow-sm border-2 p-6 space-y-6" style={{ borderColor: 'var(--club-primary)' }}>
+          <DugoutLineupBoard
+            title={selectedEvent?.title || 'Published Matchday Lineup'}
+            subtitle={`${selectedEvent?.start_time.slice(0, 10) || ''}${selectedEvent?.venue ? ` · ${selectedEvent.venue}` : ''}`}
+            battingOrder={publishedLineup.slots}
+            primaryColor={clubConfig.theme.primary}
+            darkColor={clubConfig.theme.dark}
+            accentColor={clubConfig.theme.accent}
+          />
+          <div>
+            <h2 className="club-heading text-xl font-bold mb-2" style={{ color: 'var(--club-primary)' }}>
+              Batting Order List
+            </h2>
+            <ol className="divide-y divide-neutral-200 text-sm">
+              {publishedLineup.slots
+                .filter((s) => s.role !== 'bench')
+                .map((s, idx) => (
+                  <li key={s.player_id} className="py-2 flex items-center justify-between">
+                    <div className="font-semibold">
+                      <span className="inline-block w-6 text-neutral-400 font-mono">{idx + 1}.</span>
+                      {s.display_name} {s.jersey_number ? `#${s.jersey_number}` : ''}
+                    </div>
+                    <span
+                      className="px-2.5 py-0.5 rounded font-bold text-xs text-neutral-900"
+                      style={{ backgroundColor: 'var(--club-tint)' }}
+                    >
+                      {s.fielding_position || s.role.toUpperCase()}
+                    </span>
+                  </li>
+                ))}
+            </ol>
+          </div>
         </div>
       )}
     </div>

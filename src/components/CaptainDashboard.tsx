@@ -18,6 +18,8 @@ import {
   validateSoftballLeinsterLineup,
   type LineupPlayerInput,
 } from '../lib/leinsterRules';
+import { clubConfig } from '../lib/clubConfig';
+import DugoutLineupBoard from './DugoutLineupBoard';
 
 interface MatchdayEvent {
   id: number;
@@ -698,6 +700,21 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
               )}
             </div>
           </div>
+
+          {/* Live Visual Dugout Diamond Board */}
+          {lineup.length > 0 && (
+            <div className="print:hidden bg-white rounded-xl shadow-sm border border-neutral-200 p-5">
+              <DugoutLineupBoard
+                title={selectedEvent?.title || `${clubName} Lineup`}
+                subtitle={`${selectedEvent?.start_time.slice(0, 10) || ''}${selectedEvent?.venue ? ` · ${selectedEvent.venue}` : ''} · Split: ${validation.bigBallCount}x12" / ${validation.smallBallCount}x11"`}
+                battingOrder={lineup}
+                bench={bench}
+                primaryColor={clubConfig.theme.primary}
+                darkColor={clubConfig.theme.dark}
+                accentColor={clubConfig.theme.accent}
+              />
+            </div>
+          )}
 
           {/* Printable Umpire Lineup Card (Visible in Print / PDF) */}
           <div className="hidden print:block p-4 text-black">
