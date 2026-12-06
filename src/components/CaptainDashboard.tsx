@@ -5,6 +5,7 @@ import {
   ArrowUp,
   CheckCircle2,
   ClipboardCopy,
+  ClipboardList,
   ExternalLink,
   Printer,
   Save,
@@ -20,6 +21,7 @@ import {
 } from '../lib/leinsterRules';
 import { clubConfig } from '../lib/clubConfig';
 import DugoutLineupBoard from './DugoutLineupBoard';
+import BoxScoreEditor from './BoxScoreEditor';
 
 interface MatchdayEvent {
   id: number;
@@ -65,7 +67,7 @@ interface Props {
 }
 
 export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Props) {
-  const [tab, setTab] = useState<'lineup' | 'training'>('lineup');
+  const [tab, setTab] = useState<'lineup' | 'boxscores' | 'training'>('lineup');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
 
@@ -340,7 +342,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
     [events, tab]
   );
 
-  const switchTab = (nextTab: 'lineup' | 'training') => {
+  const switchTab = (nextTab: 'lineup' | 'boxscores' | 'training') => {
     setTab(nextTab);
     const matching =
       nextTab === 'training'
@@ -397,7 +399,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
           <p className="text-xs text-neutral-500">Signed in as {userEmail}</p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => switchTab('lineup')}
@@ -407,6 +409,16 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
             style={tab === 'lineup' ? { backgroundColor: 'var(--club-accent)' } : undefined}
           >
             <Users size={16} /> Lineup Builder
+          </button>
+          <button
+            type="button"
+            onClick={() => switchTab('boxscores')}
+            className={`touch-target px-4 py-2 rounded-lg font-bold text-sm inline-flex items-center gap-2 ${
+              tab === 'boxscores' ? 'text-neutral-900 shadow-sm' : 'bg-white border border-neutral-200'
+            }`}
+            style={tab === 'boxscores' ? { backgroundColor: 'var(--club-accent)' } : undefined}
+          >
+            <ClipboardList size={16} /> Box Scores
           </button>
           <button
             type="button"
@@ -466,6 +478,17 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
         <div className="bg-white rounded-xl border border-neutral-200 p-6 text-sm text-neutral-500">
           Loading matchday data...
         </div>
+      ) : tab === 'boxscores' ? (
+        <BoxScoreEditor
+          events={events}
+          players={players}
+          selectedEventId={selectedEventId}
+          showEventSelector={false}
+          onSaved={(msg) => {
+            flash(msg);
+            loadMatchday(selectedEventId);
+          }}
+        />
       ) : tab === 'lineup' ? (
         <>
           {/* Live Softball Leinster Rules Engine Banner */}

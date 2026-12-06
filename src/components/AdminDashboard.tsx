@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, Users, ClipboardList, FileText, Plus, Save, ShieldCheck, Trash2, MapPin, Pencil, Upload } from 'lucide-react';
+import BoxScoreEditor from './BoxScoreEditor';
 
 interface Season {
   id: number;
@@ -1746,83 +1747,17 @@ export default function AdminDashboard({
           )}
 
           {tab === 'boxscores' && (
-            <div className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
-                  Post-Game Box Score Editor
-                </h2>
-                <select value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
-                  {events.map((ev) => (
-                    <option key={ev.id} value={ev.id}>
-                      {ev.start_time.slice(0, 10)} - {ev.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead>
-                    <tr className="border-b border-neutral-200 uppercase text-neutral-500">
-                      <th className="py-2">Player</th>
-                      <th className="py-2">Pos</th>
-                      <th className="py-2">Sub</th>
-                      <th className="py-2">AB</th>
-                      <th className="py-2">R</th>
-                      <th className="py-2">H</th>
-                      <th className="py-2">RBI</th>
-                      <th className="py-2">HR</th>
-                      <th className="py-2">BB</th>
-                      <th className="py-2">K</th>
-                      <th className="py-2">IP</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-neutral-100">
-                    {boxRows.map((row, idx) => (
-                      <tr key={idx}>
-                        <td className="py-1.5 pr-2">
-                          <select
-                            value={row.player_id}
-                            onChange={(e) => updateBoxRow(idx, 'player_id', Number(e.target.value))}
-                            className="rounded border border-neutral-300 px-2 py-1"
-                          >
-                            {players.map((p) => (
-                              <option key={p.id} value={p.id}>{p.display_name}</option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="py-1.5 pr-2">
-                          <input value={row.position} onChange={(e) => updateBoxRow(idx, 'position', e.target.value)} className="w-14 rounded border border-neutral-300 px-1.5 py-1" />
-                        </td>
-                        <td className="py-1.5 pr-2">
-                          <input type="checkbox" checked={row.started_on_bench === 1} onChange={(e) => updateBoxRow(idx, 'started_on_bench', e.target.checked ? 1 : 0)} />
-                        </td>
-                        {(['ab', 'r', 'h', 'rbi', 'hr', 'bb', 'k', 'ip'] as const).map((field) => (
-                          <td key={field} className="py-1.5 pr-1">
-                            <input
-                              type="number"
-                              step={field === 'ip' ? '0.1' : '1'}
-                              value={row[field]}
-                              onChange={(e) => updateBoxRow(idx, field, Number(e.target.value))}
-                              className="w-12 rounded border border-neutral-300 px-1.5 py-1"
-                            />
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="flex gap-3">
-                <button type="button" onClick={addBoxRow} className="touch-target px-4 py-2 rounded-lg border border-neutral-300 text-sm font-semibold inline-flex items-center gap-1.5">
-                  <Plus size={16} /> Add Player Row
-                </button>
-                <button type="button" onClick={saveBoxScores} className="touch-target px-5 py-2 rounded-lg text-white font-bold text-sm inline-flex items-center gap-1.5" style={{ backgroundColor: 'var(--club-primary)' }}>
-                  <Save size={16} /> Save Box Scores
-                </button>
-              </div>
-            </div>
+            <BoxScoreEditor
+              events={events}
+              players={players}
+              selectedEventId={selectedEventId}
+              onSelectEventId={setSelectedEventId}
+              showEventSelector={true}
+              onSaved={(msg) => {
+                flash(msg);
+                loadData();
+              }}
+            />
           )}
 
           {tab === 'reports' && (
