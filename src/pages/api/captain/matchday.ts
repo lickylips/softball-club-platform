@@ -47,8 +47,9 @@ export const GET: APIRoute = async ({ locals, url }) => {
     db.prepare('SELECT id, year, name FROM seasons ORDER BY year DESC').all(),
   ]);
 
-  const events = (eventsRes.results as Array<{ id: number }>) ?? [];
-  const selectedEventId = eventIdParam ? Number(eventIdParam) : events[0]?.id ?? null;
+  const events = (eventsRes.results as Array<{ id: number; event_type: string }>) ?? [];
+  const defaultMatchEvent = events.find((e) => e.event_type !== 'training') ?? events[0];
+  const selectedEventId = eventIdParam ? Number(eventIdParam) : defaultMatchEvent?.id ?? null;
 
   const statsMap = new Map<number, { games: number; bench_starts: number; avg: number; obp: number }>();
   for (const s of (statsRes.results as Array<{ player_id: number; games: number; bench_starts: number; avg: number; obp: number }>) ?? []) {

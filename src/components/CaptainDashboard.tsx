@@ -113,9 +113,21 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
       const res = await fetch(`/api/captain/matchday${qs}`);
       if (!res.ok) throw new Error('Failed to load matchday data');
       const data = await res.json();
-      setEvents(data.events || []);
-      const activeEvId = evId || (data.selectedEventId ? String(data.selectedEventId) : '');
-      if (!evId && activeEvId) setSelectedEventId(activeEvId);
+      const loadedEvents: MatchdayEvent[] = data.events || [];
+      setEvents(loadedEvents);
+      if (!evId) {
+        const matchingForTab =
+          tab === 'training'
+            ? loadedEvents.filter((ev) => ev.event_type === 'training')
+            : loadedEvents.filter((ev) => ev.event_type !== 'training');
+        const preferredId = matchingForTab[0]?.id ?? data.selectedEventId;
+        if (preferredId) {
+          setSelectedEventId(String(preferredId));
+          if (String(preferredId) !== String(data.selectedEventId || '')) {
+            return;
+          }
+        }
+      }
 
       const loadedPlayers: EnrichedPlayer[] = data.players || [];
       const loadedRsvps: RsvpRecord[] = data.rsvps || [];
