@@ -31,6 +31,7 @@ interface MatchdayEvent {
   venue: string;
   start_time: string;
   status: string;
+  is_home?: number;
   team_name?: string;
   opponent_name?: string;
 }
@@ -38,6 +39,8 @@ interface MatchdayEvent {
 interface EnrichedPlayer {
   id: number;
   display_name: string;
+  first_name?: string;
+  last_name?: string;
   jersey_number: string;
   gender: '' | 'M' | 'F';
   ball_size: '' | '11' | '12';
@@ -772,58 +775,170 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
             </div>
           )}
 
-          {/* Printable Umpire Lineup Card (Visible in Print / PDF) */}
-          <div className="hidden print:block p-4 text-black">
-            <div className="border-b-2 border-black pb-3 mb-4 flex justify-between items-end">
-              <div>
-                <h1 className="text-2xl font-extrabold uppercase">{clubName} - Official Lineup Card</h1>
-                <p className="text-sm">
-                  {selectedEvent?.title} | {selectedEvent?.start_time.slice(0, 10)} | Venue:{' '}
-                  {selectedEvent?.venue || 'TBC'}
-                </p>
-              </div>
-              <div className="text-right text-xs font-bold">
-                <div>Ball Split: {validation.bigBallCount}x12&quot; / {validation.smallBallCount}x11&quot;</div>
-              </div>
-            </div>
+          {/* Printable 2-Up Softball Leinster Umpire & Opposing Captain Lineup Card (Visible in Print / PDF) */}
+          <div className="hidden print:block text-black text-[10px] leading-tight">
+            {(['Umpire Copy', 'Opposing Captain Copy'] as const).map((copyLabel, copyIdx) => {
+              const isoDate = selectedEvent?.start_time?.slice(0, 10) || '';
+              const formattedDate = isoDate.includes('-')
+                ? isoDate.split('-').reverse().join('/')
+                : isoDate;
+              const teamLabel = selectedEvent?.team_name || clubName;
+              const homeAwayLabel = selectedEvent?.is_home === 1 ? 'Home' : 'Away';
+              const oppLabel = selectedEvent?.opponent_name || selectedEvent?.title || '';
+              const fullNameFor = (playerId: number, fallback: string) => {
+                const ep = playerMap.get(playerId);
+                const full = [ep?.first_name, ep?.last_name].filter(Boolean).join(' ').trim();
+                return full || fallback;
+              };
+              const battingRowsCount = Math.max(12, lineup.length);
+              const subLetters = ['A', 'B', 'C', 'D'];
 
-            <table className="w-full text-sm border-collapse border border-black mb-6">
-              <thead>
-                <tr className="bg-neutral-100">
-                  <th className="border border-black px-2 py-1.5 text-left w-10">#</th>
-                  <th className="border border-black px-2 py-1.5 text-left">Player Name</th>
-                  <th className="border border-black px-2 py-1.5 text-center w-14">Jersey</th>
-                  <th className="border border-black px-2 py-1.5 text-center w-14">Ball</th>
-                  <th className="border border-black px-2 py-1.5 text-center w-16">Pos</th>
-                  <th className="border border-black px-2 py-1.5 text-left">Substitutions / Changes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lineup.map((p, idx) => (
-                  <tr key={p.player_id}>
-                    <td className="border border-black px-2 py-2 font-bold">{idx + 1}</td>
-                    <td className="border border-black px-2 py-2 font-semibold">{p.display_name}</td>
-                    <td className="border border-black px-2 py-2 text-center">{p.jersey_number || '-'}</td>
-                    <td className="border border-black px-2 py-2 text-center">
-                      {p.ball_size ? `${p.ball_size}"` : p.gender || '-'}
-                    </td>
-                    <td className="border border-black px-2 py-2 text-center font-bold">
-                      {p.fielding_position || ''}
-                    </td>
-                    <td className="border border-black px-2 py-2" />
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              return (
+                <div
+                  key={copyLabel}
+                  className={
+                    copyIdx === 0
+                      ? 'pb-3 mb-3 border-b-2 border-dashed border-neutral-500'
+                      : 'pt-1'
+                  }
+                >
+                  <div className="flex items-baseline justify-between mb-1.5">
+                    <div className="text-xs font-extrabold">
+                      Team: <span className="underline">{teamLabel}</span>
+                      <span className="ml-4 px-1.5 py-0.5 border border-black text-[10px] uppercase">
+                        {homeAwayLabel}
+                      </span>
+                    </div>
+                    <div className="text-[10px] font-bold">
+                      Date: <span className="underline">{formattedDate}</span>
+                      <span className="ml-3">
+                        Oppt.: <span className="underline">{oppLabel}</span>
+                      </span>
+                    </div>
+                  </div>
 
-            {bench.length > 0 && (
-              <div>
-                <h2 className="font-bold uppercase text-sm mb-1">Available Substitutes</h2>
-                <p className="text-sm">
-                  {bench.map((b) => `${b.display_name}${b.jersey_number ? ` (#${b.jersey_number})` : ''}`).join('  |  ')}
-                </p>
-              </div>
-            )}
+                  <table className="w-full border-collapse border border-black mb-1.5">
+                    <thead>
+                      <tr className="bg-neutral-100">
+                        <th className="border border-black px-1.5 py-0.5 text-center w-6">#</th>
+                        <th className="border border-black px-1.5 py-0.5 text-left">Name</th>
+                        <th className="border border-black px-1.5 py-0.5 text-center w-12">Pos.</th>
+                        <th className="border border-black px-1.5 py-0.5 text-center w-10">#</th>
+                        <th className="border border-black px-1.5 py-0.5 text-left w-32">Changes</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Array.from({ length: battingRowsCount }).map((_, idx) => {
+                        const p = lineup[idx];
+                        return (
+                          <tr key={idx}>
+                            <td className="border border-black px-1.5 py-0.5 text-center font-bold">
+                              {idx + 1}
+                            </td>
+                            <td className="border border-black px-1.5 py-0.5 font-semibold">
+                              {p ? (
+                                <>
+                                  {fullNameFor(p.player_id, p.display_name)}
+                                  {p.ball_size ? (
+                                    <span className="ml-1 text-[9px] text-neutral-600">
+                                      ({p.ball_size}&quot;)
+                                    </span>
+                                  ) : null}
+                                </>
+                              ) : (
+                                '\u00A0'
+                              )}
+                            </td>
+                            <td className="border border-black px-1.5 py-0.5 text-center font-bold">
+                              {p?.fielding_position || ''}
+                            </td>
+                            <td className="border border-black px-1.5 py-0.5 text-center">
+                              {p?.jersey_number || ''}
+                            </td>
+                            <td className="border border-black px-1.5 py-0.5 text-[9px]">
+                              {p?.swap_position ? `Swap -> ${p.swap_position}` : ''}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+
+                  <div className="grid grid-cols-12 gap-2 items-start">
+                    <div className="col-span-7">
+                      <table className="w-full border-collapse border border-black">
+                        <thead>
+                          <tr className="bg-neutral-100">
+                            <th className="border border-black px-1 py-0.5 text-center w-6">Sub</th>
+                            <th className="border border-black px-1.5 py-0.5 text-left">Substitutes</th>
+                            <th className="border border-black px-1 py-0.5 text-center w-8">#</th>
+                            <th className="border border-black px-1 py-0.5 text-center w-20">Inning Entered</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {subLetters.map((letter, sIdx) => {
+                            const sub = bench[sIdx];
+                            return (
+                              <tr key={letter}>
+                                <td className="border border-black px-1 py-0.5 text-center font-bold">
+                                  {letter}
+                                </td>
+                                <td className="border border-black px-1.5 py-0.5 font-medium">
+                                  {sub ? fullNameFor(sub.player_id, sub.display_name) : '\u00A0'}
+                                </td>
+                                <td className="border border-black px-1 py-0.5 text-center">
+                                  {sub?.jersey_number || ''}
+                                </td>
+                                <td className="border border-black px-1 py-0.5" />
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="col-span-5">
+                      <table className="w-full border-collapse border border-black text-center">
+                        <thead>
+                          <tr className="bg-neutral-100">
+                            <th className="border border-black px-1 py-0.5 text-left">Inn</th>
+                            {[1, 2, 3, 4, 5, 6, 7, 8].map((inn) => (
+                              <th key={inn} className="border border-black px-1 py-0.5 w-5">
+                                {inn}
+                              </th>
+                            ))}
+                            <th className="border border-black px-1 py-0.5 font-extrabold">Tot</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            <td className="border border-black px-1 py-1 text-left font-bold">Away</td>
+                            {[1, 2, 3, 4, 5, 6, 7, 8].map((inn) => (
+                              <td key={inn} className="border border-black px-1 py-1" />
+                            ))}
+                            <td className="border border-black px-1 py-1" />
+                          </tr>
+                          <tr>
+                            <td className="border border-black px-1 py-1 text-left font-bold">Home</td>
+                            {[1, 2, 3, 4, 5, 6, 7, 8].map((inn) => (
+                              <td key={inn} className="border border-black px-1 py-1" />
+                            ))}
+                            <td className="border border-black px-1 py-1" />
+                          </tr>
+                        </tbody>
+                      </table>
+                      <div className="mt-1 text-[9px] text-neutral-700 flex justify-between">
+                        <span>Split: {validation.bigBallCount}x12&quot; / {validation.smallBallCount}x11&quot;</span>
+                        <span className="font-bold uppercase">{copyLabel}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            <p className="text-center text-[9px] font-semibold italic mt-2">
+              Please separate and hand to umpire and opposing captain before the game.
+            </p>
           </div>
         </>
       ) : (

@@ -9,7 +9,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
   const [eventsRes, playersRes, statsRes, trainingRes, venuesRes, seasonsRes] = await Promise.all([
     db
       .prepare(
-        `SELECT e.id, e.slug, e.title, e.event_type, e.venue, e.start_time, e.status,
+        `SELECT e.id, e.slug, e.title, e.event_type, e.venue, e.start_time, e.status, e.is_home,
                 e.team_id, t.name AS team_name, opp.name AS opponent_name
          FROM events e
          LEFT JOIN teams t ON t.id = e.team_id
@@ -23,7 +23,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       .all(),
     db
       .prepare(
-        'SELECT id, display_name, jersey_number, gender, ball_size, preferred_positions FROM players WHERE is_active = 1 ORDER BY display_name ASC'
+        'SELECT id, display_name, first_name, last_name, jersey_number, gender, ball_size, preferred_positions FROM players WHERE is_active = 1 ORDER BY display_name ASC'
       )
       .all(),
     db

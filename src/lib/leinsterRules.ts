@@ -183,12 +183,16 @@ export function validateSoftballLeinsterLineup(
       }
       if (runLen > maxRun && !flaggedWrap) {
         const isWrap = i >= n;
+        const otherBall = b === '11' ? '12' : '11';
+        const wrapTip =
+          `Tip: In a 7:5 lineup, split the two extra ${b}" batters across two separate gaps instead of stacking both at #11-#12 before a ${b}" leadoff (e.g. ${b}, ${otherBall}, ${b}, ${otherBall}, ${b}, ${otherBall}, ${b}, ${b}, ${otherBall}, ${b}, ${b}, ${otherBall}), or lead off with a ${otherBall}" batter.`;
+        const inlineTip = `Tip: Move a ${otherBall}" batter between them so no more than ${maxRun} consecutive ${b}" batters appear in a row.`;
         issues.push({
           severity: 'error',
           code: 'CONSECUTIVE_BALL_SIZE',
           message: isWrap
-            ? `More than ${maxRun} consecutive ${b}" batters when wrapping from bottom of order back to #1.`
-            : `More than ${maxRun} consecutive ${b}" batters around batting slot #${i + 1} (${doubled[i].display_name}).`,
+            ? `More than ${maxRun} consecutive ${b}" batters when wrapping from bottom of order back to #1. ${wrapTip}`
+            : `More than ${maxRun} consecutive ${b}" batters around batting slot #${i + 1} (${doubled[i].display_name}). ${inlineTip}`,
         });
         flaggedWrap = true;
       }

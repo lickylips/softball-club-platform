@@ -39,9 +39,9 @@ const navLinks = [
     <link rel="icon" type="image/png" href={clubConfig.club.logoPath} />
     <title>{title}</title>
   </head>
-  <body class="min-h-screen flex flex-col bg-neutral-50 text-neutral-900">
+  <body class="min-h-screen flex flex-col bg-neutral-50 text-neutral-900 print:bg-white">
     <header
-      class="sticky top-0 z-50 text-white shadow-md border-b-4"
+      class="print:hidden sticky top-0 z-50 text-white shadow-md border-b-4"
       style="background-color: var(--club-dark); border-color: var(--club-accent);"
     >
       <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -103,12 +103,12 @@ const navLinks = [
       </div>
     </header>
 
-    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-8">
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-8 print:p-0 print:max-w-none">
       <slot />
     </main>
 
     <footer
-      class="text-white/85 text-sm py-8 mt-12 border-t-4"
+      class="print:hidden text-white/85 text-sm py-8 mt-12 border-t-4"
       style="background-color: var(--club-dark); border-color: var(--club-accent);"
     >
       <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row justify-between gap-4">
