@@ -37,6 +37,7 @@ export interface PlayEvent {
   // For 'runner'
   fromBase?: 1 | 2 | 3;
   runnerAction?: 'advance' | 'score' | 'out';
+  creditRbi?: boolean;
   // For 'sub'
   slotIdx?: number;
   newPlayerId?: number;
@@ -216,6 +217,8 @@ export function replayScorecard(state: ScorecardState): ReplayedGame {
   let oppTotalRuns = 0;
   let ourTotalHits = 0;
   let oppTotalHits = 0;
+  let lastPaBatterId: number | null = null;
+  let lastPaSide: 'us' | 'opp' | null = null;
 
   const sideForHalf = (h: 'top' | 'bottom'): 'us' | 'opp' => {
     if (state.isHome) return h === 'bottom' ? 'us' : 'opp';
@@ -281,9 +284,25 @@ export function replayScorecard(state: ScorecardState): ReplayedGame {
 
       if (play.runnerAction === 'score') {
         scoreRunner(runner, activeSide, inning);
+        if (play.creditRbi) {
+          if (activeSide === 'us' && lastPaSide === 'us' && lastPaBatterId) {
+            const lb = ourBoxMap.get(lastPaBatterId);
+            if (lb) lb.rbi++;
+          } else if (activeSide === 'opp') {
+            oppTotals.rbi++;
+          }
+        }
       } else if (play.runnerAction === 'advance') {
         if (play.fromBase === 3) {
           scoreRunner(runner, activeSide, inning);
+          if (play.creditRbi) {
+            if (activeSide === 'us' && lastPaSide === 'us' && lastPaBatterId) {
+              const lb = ourBoxMap.get(lastPaBatterId);
+              if (lb) lb.rbi++;
+            } else if (activeSide === 'opp') {
+              oppTotals.rbi++;
+            }
+          }
         } else {
           const nextIdx = idx + 1;
           // If next base occupied, push that runner forward recursively
@@ -347,6 +366,8 @@ export function replayScorecard(state: ScorecardState): ReplayedGame {
 
       if (activeSide === 'us') ourCells.push(cell);
       else oppCells.push(cell);
+      lastPaBatterId = batter.player_id;
+      lastPaSide = activeSide;
 
       const ourLine = activeSide === 'us' ? ensureOurBox(batter, batter.started_on_bench ? 1 : 0) : null;
       const outcome = play.outcome;

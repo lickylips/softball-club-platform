@@ -238,7 +238,11 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
     commitState({ ...state, plays: [...state.plays, play] });
   };
 
-  const adjustRunner = (fromBase: 1 | 2 | 3, action: 'advance' | 'score' | 'out') => {
+  const adjustRunner = (
+    fromBase: 1 | 2 | 3,
+    action: 'advance' | 'score' | 'out',
+    creditRbi = false
+  ) => {
     if (!state || !replayed) return;
     const runner = replayed.bases[fromBase - 1];
     if (!runner) return;
@@ -249,6 +253,7 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
       inning: replayed.inning,
       fromBase,
       runnerAction: action,
+      creditRbi,
       playerId: runner.playerId,
       batterName: runner.name,
     };
@@ -647,39 +652,77 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
                     {/* Home */}
                     <polygon points="132,178 148,178 148,187 140,195 132,187" fill="#0A5C36" />
                   </svg>
-                  <p className="text-center text-[10px] text-neutral-400">
-                    Tap any occupied gold base to advance, score, or mark out on base.
-                  </p>
+                  {/* Big Thumb-Friendly On-Base Runner Pills */}
+                  {replayed.bases.some(Boolean) ? (
+                    <div className="mt-2 space-y-2">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 text-center">
+                        On Base (Tap Runner to Update)
+                      </div>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {([3, 2, 1] as const).map((baseNum) => {
+                          const runner = replayed.bases[baseNum - 1];
+                          if (!runner) return null;
+                          const isSelected = selectedBase === baseNum;
+                          return (
+                            <button
+                              key={baseNum}
+                              type="button"
+                              onClick={() => setSelectedBase(isSelected ? null : baseNum)}
+                              className={`touch-target px-3 py-1.5 rounded-full text-xs font-extrabold border-2 transition ${
+                                isSelected
+                                  ? 'border-red-600 bg-amber-300 text-neutral-950 shadow-sm'
+                                  : 'border-amber-400 bg-amber-50 text-amber-950 hover:bg-amber-100'
+                              }`}
+                            >
+                              {baseNum}B: {runner.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-center text-[10px] text-neutral-400 mt-1">
+                      Bases empty. Tap any runner pill or base once runners reach.
+                    </p>
+                  )}
                 </div>
 
                 {selectedBase && replayed.bases[selectedBase - 1] && (
-                  <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-amber-950">
-                      {replayed.bases[selectedBase - 1]!.name} on {selectedBase}B:
-                    </span>
-                    <div className="flex gap-1.5">
+                  <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3 space-y-2">
+                    <div className="text-xs font-extrabold text-amber-950">
+                      Update {replayed.bases[selectedBase - 1]!.name} (currently on {selectedBase}B):
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
                       {selectedBase < 3 && (
                         <button
                           type="button"
                           onClick={() => adjustRunner(selectedBase, 'advance')}
-                          className="px-2.5 py-1 rounded bg-white border border-amber-400 text-xs font-bold"
+                          className="touch-target px-3 py-1.5 rounded-lg bg-white border border-amber-400 text-xs font-bold text-neutral-900 hover:bg-amber-100"
                         >
-                          +1 Base
+                          +1 Base (to {selectedBase + 1}B)
                         </button>
                       )}
                       <button
                         type="button"
-                        onClick={() => adjustRunner(selectedBase, 'score')}
-                        className="px-2.5 py-1 rounded bg-emerald-700 text-white text-xs font-bold"
+                        onClick={() => adjustRunner(selectedBase, 'score', true)}
+                        className="touch-target px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold hover:opacity-90"
                       >
-                        Score Run
+                        Score (+RBI)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => adjustRunner(selectedBase, 'score', false)}
+                        title="Scored on overthrow, error, or wild play (no RBI credited)"
+                        className="touch-target px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-bold hover:opacity-90"
+                      >
+                        Score (No RBI)
                       </button>
                       <button
                         type="button"
                         onClick={() => adjustRunner(selectedBase, 'out')}
-                        className="px-2.5 py-1 rounded bg-red-600 text-white text-xs font-bold"
+                        className="touch-target px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:opacity-90"
                       >
-                        Out
+                        Out on Base
                       </button>
                     </div>
                   </div>
