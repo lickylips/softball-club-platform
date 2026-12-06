@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { canAccessCaptain } from '../../../lib/auth';
 import { replayScorecard, type ScorecardState } from '../../../lib/scorekeeperEngine';
 
 export const GET: APIRoute = async ({ locals, url }) => {
@@ -106,6 +107,12 @@ export const POST: APIRoute = async ({ locals, request }) => {
   }
 
   const isFinish = body.action === 'finish';
+  if (isFinish && eventRow.status === 'completed' && !canAccessCaptain(locals.user?.role)) {
+    return new Response(
+      JSON.stringify({ error: 'Forbidden: Only captains or admins can overwrite an already completed match.' }),
+      { status: 403, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
   const nextState: ScorecardState = {
     ...body.state,
     status: isFinish ? 'final' : 'in_progress',
@@ -289,6 +296,13 @@ export const POST: APIRoute = async ({ locals, request }) => {
 export const DELETE: APIRoute = async ({ locals, url }) => {
   const db = locals.runtime?.env?.DB;
   if (!db) return new Response(JSON.stringify({ error: 'DB unbound' }), { status: 500 });
+
+  if (!canAccessCaptain(locals.user?.role)) {
+    return new Response(JSON.stringify({ error: 'Forbidden: Captain or Admin role required to reset a game' }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
 
   const eventId = Number(url.searchParams.get('event_id'));
   if (!eventId) {

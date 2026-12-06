@@ -14,18 +14,39 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function safeUrl(rawUrl: string, allowMailto = false): string | null {
+  const decoded = rawUrl.replace(/&amp;/g, '&').trim();
+  if (!decoded) return null;
+  // Allow single-slash relative paths (reject protocol-relative //evil.com)
+  if (decoded.startsWith('/') && !decoded.startsWith('//')) {
+    return rawUrl.trim();
+  }
+  const lower = decoded.toLowerCase();
+  if (lower.startsWith('https://') || lower.startsWith('http://')) {
+    return rawUrl.trim();
+  }
+  if (allowMailto && lower.startsWith('mailto:')) {
+    return rawUrl.trim();
+  }
+  return null;
+}
+
 function renderInline(line: string): string {
   let out = escapeHtml(line);
   // Images ![alt](url)
-  out = out.replace(
-    /!\[([^\]]*)\]\(([^)\s]+)\)/g,
-    '<img src="$2" alt="$1" class="rounded-lg my-4 max-w-full h-auto shadow-sm" loading="lazy" />'
-  );
+  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, url: string) => {
+    const safe = safeUrl(url, false);
+    if (!safe) return alt;
+    return `<img src="${safe}" alt="${alt}" class="rounded-lg my-4 max-w-full h-auto shadow-sm" loading="lazy" />`;
+  });
   // Links [text](url)
-  out = out.replace(
-    /\[([^\]]+)\]\(([^)\s]+)\)/g,
-    '<a href="$2" class="underline font-medium text-[var(--club-primary)] hover:opacity-80">$1</a>'
-  );
+  out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, text: string, url: string) => {
+    const safe = safeUrl(url, true);
+    if (!safe) return text;
+    const isExternal = /^https?:\/\//i.test(safe);
+    const extraAttrs = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
+    return `<a href="${safe}"${extraAttrs} class="underline font-medium text-[var(--club-primary)] hover:opacity-80">${text}</a>`;
+  });
   // Bold **text**
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   // Italic *text*

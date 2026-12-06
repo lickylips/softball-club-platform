@@ -38,7 +38,12 @@ export const GET: APIRoute = async ({ params, locals, request }) => {
 
   const response = new Response(obj.body, { status: 200, headers });
   if (cache) {
-    await cache.put(cacheKey, response.clone());
+    const putPromise = cache.put(cacheKey, response.clone());
+    if (locals.runtime?.ctx?.waitUntil) {
+      locals.runtime.ctx.waitUntil(putPromise);
+    } else {
+      await putPromise;
+    }
   }
   return response;
 };

@@ -35,6 +35,12 @@ export const POST: APIRoute = async ({ locals, request }) => {
 
   const name = body.name.trim();
   const mapUrl = (body.map_url || '').trim();
+  if (mapUrl && !/^https?:\/\//i.test(mapUrl)) {
+    return new Response(JSON.stringify({ error: 'map_url must start with https:// or http://' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   const notes = (body.notes || '').trim();
 
   if (body.id) {

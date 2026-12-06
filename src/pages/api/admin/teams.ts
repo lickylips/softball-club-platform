@@ -39,6 +39,12 @@ export const POST: APIRoute = async ({ locals, request }) => {
     if (vRow?.name) venue = vRow.name;
   }
   const mapUrl = (body.home_venue_map_url || '').trim();
+  if (mapUrl && !/^https?:\/\//i.test(mapUrl)) {
+    return new Response(JSON.stringify({ error: 'home_venue_map_url must start with https:// or http://' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   const venueNotes = (body.home_venue_notes || '').trim();
   const logoUrl = (body.logo_url || '').trim();
   const isClub = body.is_club_team ? 1 : 0;

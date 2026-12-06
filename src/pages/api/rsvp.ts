@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { clubConfig } from '../../lib/clubConfig';
+import { timingSafeEqualStrings } from '../../lib/auth';
 
 export const GET: APIRoute = async ({ locals, url }) => {
   const db = locals.runtime?.env?.DB;
@@ -149,7 +150,9 @@ export const POST: APIRoute = async ({ locals, request }) => {
   }
 
   if (clubConfig.rsvp?.requireJoinCode && env?.RSVP_JOIN_CODE) {
-    if ((body.join_code || '').trim() !== env.RSVP_JOIN_CODE.trim()) {
+    const provided = (body.join_code || '').trim();
+    const expected = env.RSVP_JOIN_CODE.trim();
+    if (!provided || !(await timingSafeEqualStrings(provided, expected))) {
       return new Response(JSON.stringify({ error: 'Invalid club join code' }), { status: 403 });
     }
   }

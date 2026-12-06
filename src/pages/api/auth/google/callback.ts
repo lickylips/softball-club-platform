@@ -4,6 +4,7 @@ import {
   OAUTH_STATE_COOKIE,
   resolveUserRole,
   SESSION_COOKIE_NAME,
+  timingSafeEqualStrings,
 } from '../../../../lib/auth';
 
 export const GET: APIRoute = async ({ locals, url, cookies, redirect }) => {
@@ -25,7 +26,7 @@ export const GET: APIRoute = async ({ locals, url, cookies, redirect }) => {
     return redirect('/login?error=invalid_state');
   }
 
-  if (stored.state !== state) {
+  if (!stored.state || !(await timingSafeEqualStrings(stored.state, state))) {
     return redirect('/login?error=invalid_state');
   }
 

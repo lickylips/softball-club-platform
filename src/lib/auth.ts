@@ -28,6 +28,27 @@ export function randomToken(bytes = 32): string {
   return toHex(arr);
 }
 
+export async function timingSafeEqualStrings(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [ha, hb] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(a)),
+    crypto.subtle.digest('SHA-256', enc.encode(b)),
+  ]);
+  const subtle = crypto.subtle as SubtleCrypto & {
+    timingSafeEqual?: (x: ArrayBuffer, y: ArrayBuffer) => boolean;
+  };
+  if (typeof subtle.timingSafeEqual === 'function') {
+    return subtle.timingSafeEqual(ha, hb);
+  }
+  const va = new Uint8Array(ha);
+  const vb = new Uint8Array(hb);
+  let diff = 0;
+  for (let i = 0; i < va.length; i++) {
+    diff |= va[i] ^ vb[i];
+  }
+  return diff === 0;
+}
+
 export function canAccessAdmin(role: UserRole | undefined): boolean {
   return role === 'admin' || role === 'committee';
 }
@@ -122,11 +143,10 @@ export async function getSessionUser(
 ): Promise<SessionUser | null> {
   if (!rawToken) return null;
   const tokenHash = await sha256Hex(rawToken);
+  const nowIso = new Date().toISOString();
   const row = await db
-    .prepare(
-      "SELECT email, role, expires_at FROM sessions WHERE token_hash = ?1 AND expires_at > datetime('now')"
-    )
-    .bind(tokenHash)
+    .prepare('SELECT email, role, expires_at FROM sessions WHERE token_hash = ?1 AND expires_at > ?2')
+    .bind(tokenHash, nowIso)
     .first<{ email: string; role: UserRole; expires_at: string }>();
 
   if (!row) return null;

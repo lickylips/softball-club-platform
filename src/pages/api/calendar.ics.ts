@@ -109,11 +109,13 @@ export const GET: APIRoute = async ({ locals, url }) => {
 
   lines.push('END:VCALENDAR');
 
+  const safeFileSlug = (teamSlug || 'club').replace(/[^a-z0-9_-]/gi, '') || 'club';
+
   return new Response(lines.join('\r\n') + '\r\n', {
     status: 200,
     headers: {
       'Content-Type': 'text/calendar; charset=utf-8',
-      'Content-Disposition': `inline; filename="${teamSlug || 'club'}-fixtures.ics"`,
+      'Content-Disposition': `inline; filename="${safeFileSlug}-fixtures.ics"`,
       'Cache-Control': 'public, max-age=900',
     },
   });

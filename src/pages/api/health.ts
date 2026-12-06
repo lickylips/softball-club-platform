@@ -9,7 +9,8 @@ export const GET: APIRoute = async ({ locals }) => {
       await db.prepare('SELECT 1 AS ok').first();
       dbStatus = 'ok';
     } catch (err) {
-      dbStatus = err instanceof Error ? `error: ${err.message}` : 'error';
+      console.error('Health check D1 error:', err);
+      dbStatus = 'error';
     }
   }
 

@@ -49,7 +49,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
 
   const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, '_');
   const key = `${folder}/${Date.now()}-${safeName}`;
-  await bucket.put(key, await file.arrayBuffer(), {
+  await bucket.put(key, file.stream(), {
     httpMetadata: {
       contentType: file.type || 'application/octet-stream',
       cacheControl: 'public, max-age=31536000, immutable',
