@@ -1,10 +1,13 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import MiniUpcomingCalendar, { type HomeUpcomingEvent } from '../components/MiniUpcomingCalendar';
 import { clubConfig } from '../lib/clubConfig';
 
 const db = Astro.locals.runtime?.env?.DB;
 
-let recentEvents: Array<{
+let upcomingEvents: HomeUpcomingEvent[] = [];
+
+let recentResults: Array<{
   id: number;
   slug: string;
   title: string;
@@ -38,38 +41,51 @@ let topBatters: Array<{
 }> = [];
 
 if (db) {
-  const evRes = await db
-    .prepare(
-      `SELECT e.id, e.slug, e.title, e.start_time, e.venue, e.status, e.runs_for, e.runs_against,
-              mr.slug AS report_slug, mr.title AS report_title
-       FROM events e
-       LEFT JOIN match_reports mr ON mr.event_id = e.id
-       ORDER BY e.start_time DESC
-       LIMIT 6`
-    )
-    .all();
-  recentEvents = (evRes.results as typeof recentEvents) ?? [];
+  const [upRes, evRes, repRes, statsRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT e.id, e.slug, e.title, e.event_type, e.start_time, e.venue, e.status, t.name AS team_name
+         FROM events e
+         LEFT JOIN teams t ON t.id = e.team_id
+         WHERE e.status = 'scheduled' AND date(e.start_time) >= date('now')
+         ORDER BY e.start_time ASC
+         LIMIT 40`
+      )
+      .all(),
+    db
+      .prepare(
+        `SELECT e.id, e.slug, e.title, e.start_time, e.venue, e.status, e.runs_for, e.runs_against,
+                mr.slug AS report_slug, mr.title AS report_title
+         FROM events e
+         LEFT JOIN match_reports mr ON mr.event_id = e.id
+         WHERE e.event_type != 'training' AND e.status = 'completed'
+         ORDER BY e.start_time DESC
+         LIMIT 5`
+      )
+      .all(),
+    db
+      .prepare(
+        `SELECT mr.slug, mr.title, mr.published_at, mr.summary, mr.featured_image_url, e.slug AS event_slug
+         FROM match_reports mr
+         LEFT JOIN events e ON e.id = mr.event_id
+         ORDER BY mr.published_at DESC
+         LIMIT 4`
+      )
+      .all(),
+    db
+      .prepare(
+        `SELECT display_name, player_slug, team_name, games_played, ab, h, avg, obp
+         FROM v_player_season_stats
+         WHERE ab >= 10
+         ORDER BY season_year DESC, obp DESC, ab DESC
+         LIMIT 8`
+      )
+      .all(),
+  ]);
 
-  const repRes = await db
-    .prepare(
-      `SELECT mr.slug, mr.title, mr.published_at, mr.summary, mr.featured_image_url, e.slug AS event_slug
-       FROM match_reports mr
-       LEFT JOIN events e ON e.id = mr.event_id
-       ORDER BY mr.published_at DESC
-       LIMIT 4`
-    )
-    .all();
+  upcomingEvents = (upRes.results as HomeUpcomingEvent[]) ?? [];
+  recentResults = (evRes.results as typeof recentResults) ?? [];
   latestReports = (repRes.results as typeof latestReports) ?? [];
-
-  const statsRes = await db
-    .prepare(
-      `SELECT display_name, player_slug, team_name, games_played, ab, h, avg, obp
-       FROM v_player_season_stats
-       WHERE ab >= 10
-       ORDER BY season_year DESC, obp DESC, ab DESC
-       LIMIT 8`
-    )
-    .all();
   topBatters = (statsRes.results as typeof topBatters) ?? [];
 }
 ---
@@ -151,22 +167,25 @@ if (db) {
     ))}
   </div>
 
-  <!-- Fixtures + Batting Leaders -->
+  <!-- Upcoming Events + Mini Calendar Picker -->
+  <MiniUpcomingCalendar client:load events={upcomingEvents} />
+
+  <!-- Recent Results + Batting Leaders -->
   <div class="grid gap-6 lg:grid-cols-2 mb-8">
     <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
       <div class="flex items-center justify-between mb-4">
         <h2 class="club-heading text-2xl font-bold" style="color: var(--club-primary);">
-          Recent Fixtures &amp; Results
+          Recent Match Results
         </h2>
         <a href="/fixtures" class="text-xs font-semibold underline" style="color: var(--club-primary);">
           View all
         </a>
       </div>
-      {recentEvents.length === 0 ? (
-        <p class="text-sm text-neutral-500">No events loaded yet.</p>
+      {recentResults.length === 0 ? (
+        <p class="text-sm text-neutral-500">No completed matches recorded yet.</p>
       ) : (
         <ul class="divide-y divide-neutral-200">
-          {recentEvents.map((ev) => (
+          {recentResults.map((ev) => (
             <li class="py-3 flex items-center justify-between gap-4">
               <div>
                 <a href={`/fixtures/${ev.slug}`} class="font-semibold hover:underline">
