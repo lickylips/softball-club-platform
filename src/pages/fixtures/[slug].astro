@@ -37,6 +37,9 @@ let boxScores: Array<{
   ab: number;
   r: number;
   h: number;
+  singles: number;
+  doubles: number;
+  triples: number;
   rbi: number;
   bb: number;
   k: number;
@@ -45,6 +48,19 @@ let boxScores: Array<{
   p_k: number;
   p_bb: number;
 }> = [];
+
+let opponentBoxScore: {
+  ab: number;
+  r: number;
+  h: number;
+  singles: number;
+  doubles: number;
+  triples: number;
+  hr: number;
+  rbi: number;
+  bb: number;
+  k: number;
+} | null = null;
 
 let linkedReport: {
   slug: string;
@@ -97,8 +113,8 @@ if (db && slug) {
     const bsRes = await db
       .prepare(
         `SELECT p.display_name AS player_name, p.slug AS player_slug, t.name AS team_name,
-                bs.position, bs.started_on_bench, bs.ab, bs.r, bs.h, bs.rbi, bs.bb, bs.k, bs.hr,
-                bs.ip, bs.p_k, bs.p_bb
+                bs.position, bs.started_on_bench, bs.ab, bs.r, bs.h, bs.singles, bs.doubles, bs.triples,
+                bs.rbi, bs.bb, bs.k, bs.hr, bs.ip, bs.p_k, bs.p_bb
          FROM box_scores bs
          JOIN players p ON p.id = bs.player_id
          JOIN teams t ON t.id = bs.team_id
@@ -108,6 +124,11 @@ if (db && slug) {
       .bind(event.id)
       .all();
     boxScores = (bsRes.results as typeof boxScores) ?? [];
+
+    opponentBoxScore = await db
+      .prepare('SELECT ab, r, h, singles, doubles, triples, hr, rbi, bb, k FROM opponent_box_scores WHERE event_id = ?1 LIMIT 1')
+      .bind(event.id)
+      .first();
 
     linkedReport = await db
       .prepare(
@@ -139,6 +160,22 @@ if (!event) {
 }
 
 const pitchers = boxScores.filter((b) => b.ip > 0 || b.p_k > 0);
+const hasHitBreakdown = boxScores.some((b) => (b.singles || 0) > 0 || (b.doubles || 0) > 0 || (b.triples || 0) > 0);
+const boxTotals = boxScores.reduce(
+  (acc, b) => ({
+    ab: acc.ab + (b.ab || 0),
+    r: acc.r + (b.r || 0),
+    h: acc.h + (b.h || 0),
+    singles: acc.singles + (b.singles || 0),
+    doubles: acc.doubles + (b.doubles || 0),
+    triples: acc.triples + (b.triples || 0),
+    hr: acc.hr + (b.hr || 0),
+    rbi: acc.rbi + (b.rbi || 0),
+    bb: acc.bb + (b.bb || 0),
+    k: acc.k + (b.k || 0),
+  }),
+  { ab: 0, r: 0, h: 0, singles: 0, doubles: 0, triples: 0, hr: 0, rbi: 0, bb: 0, k: 0 }
+);
 
 function buildMapLinks(mapUrl?: string | null, venue?: string | null) {
   const cleanVenue = (venue || '').trim();
@@ -331,7 +368,7 @@ for (const g of headToHead) {
       {boxScores.length > 0 && (
         <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
           <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
-            Batting Box Score
+            Batting Box Score{event.team_name ? ` · ${event.team_name}` : ''}
           </h2>
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-left">
@@ -342,8 +379,11 @@ for (const g of headToHead) {
                   <th class="py-2 text-right">AB</th>
                   <th class="py-2 text-right">R</th>
                   <th class="py-2 text-right">H</th>
-                  <th class="py-2 text-right">RBI</th>
+                  {hasHitBreakdown && <th class="py-2 text-right">1B</th>}
+                  {hasHitBreakdown && <th class="py-2 text-right">2B</th>}
+                  {hasHitBreakdown && <th class="py-2 text-right">3B</th>}
                   <th class="py-2 text-right">HR</th>
+                  <th class="py-2 text-right">RBI</th>
                   <th class="py-2 text-right">BB</th>
                   <th class="py-2 text-right">K</th>
                 </tr>
@@ -365,12 +405,76 @@ for (const g of headToHead) {
                     <td class="py-2 text-right">{b.ab}</td>
                     <td class="py-2 text-right">{b.r}</td>
                     <td class="py-2 text-right font-bold">{b.h}</td>
-                    <td class="py-2 text-right">{b.rbi}</td>
+                    {hasHitBreakdown && <td class="py-2 text-right">{b.singles || 0}</td>}
+                    {hasHitBreakdown && <td class="py-2 text-right">{b.doubles || 0}</td>}
+                    {hasHitBreakdown && <td class="py-2 text-right">{b.triples || 0}</td>}
                     <td class="py-2 text-right">{b.hr}</td>
+                    <td class="py-2 text-right">{b.rbi}</td>
                     <td class="py-2 text-right">{b.bb}</td>
                     <td class="py-2 text-right">{b.k}</td>
                   </tr>
                 ))}
+              </tbody>
+              <tfoot>
+                <tr class="border-t-2 border-neutral-300 bg-neutral-50 font-bold">
+                  <td colspan="2" class="py-2">Totals</td>
+                  <td class="py-2 text-right">{boxTotals.ab}</td>
+                  <td class="py-2 text-right">{boxTotals.r}</td>
+                  <td class="py-2 text-right">{boxTotals.h}</td>
+                  {hasHitBreakdown && <td class="py-2 text-right">{boxTotals.singles}</td>}
+                  {hasHitBreakdown && <td class="py-2 text-right">{boxTotals.doubles}</td>}
+                  {hasHitBreakdown && <td class="py-2 text-right">{boxTotals.triples}</td>}
+                  <td class="py-2 text-right">{boxTotals.hr}</td>
+                  <td class="py-2 text-right">{boxTotals.rbi}</td>
+                  <td class="py-2 text-right">{boxTotals.bb}</td>
+                  <td class="py-2 text-right">{boxTotals.k}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {opponentBoxScore && (
+        <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6">
+          <h2 class="club-heading text-2xl font-bold mb-4" style="color: var(--club-primary);">
+            Opposing Team Totals{event.opponent_name ? ` · ${event.opponent_name}` : ''}
+          </h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead>
+                <tr class="border-b border-neutral-200 text-xs uppercase text-neutral-500">
+                  <th class="py-2">Team</th>
+                  <th class="py-2 text-right">AB</th>
+                  <th class="py-2 text-right">R</th>
+                  <th class="py-2 text-right">H</th>
+                  <th class="py-2 text-right">1B</th>
+                  <th class="py-2 text-right">2B</th>
+                  <th class="py-2 text-right">3B</th>
+                  <th class="py-2 text-right">HR</th>
+                  <th class="py-2 text-right">RBI</th>
+                  <th class="py-2 text-right">BB</th>
+                  <th class="py-2 text-right">K</th>
+                  <th class="py-2 text-right">AVG</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="font-bold">
+                  <td class="py-2">{event.opponent_name || 'Opponent'}</td>
+                  <td class="py-2 text-right">{opponentBoxScore.ab}</td>
+                  <td class="py-2 text-right">{opponentBoxScore.r}</td>
+                  <td class="py-2 text-right">{opponentBoxScore.h}</td>
+                  <td class="py-2 text-right">{opponentBoxScore.singles}</td>
+                  <td class="py-2 text-right">{opponentBoxScore.doubles}</td>
+                  <td class="py-2 text-right">{opponentBoxScore.triples}</td>
+                  <td class="py-2 text-right">{opponentBoxScore.hr}</td>
+                  <td class="py-2 text-right">{opponentBoxScore.rbi}</td>
+                  <td class="py-2 text-right">{opponentBoxScore.bb}</td>
+                  <td class="py-2 text-right">{opponentBoxScore.k}</td>
+                  <td class="py-2 text-right">
+                    {opponentBoxScore.ab > 0 ? (opponentBoxScore.h / opponentBoxScore.ab).toFixed(3) : '.000'}
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
