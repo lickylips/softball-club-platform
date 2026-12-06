@@ -79,6 +79,9 @@ export const GET: APIRoute = async ({ locals, url, cookies, redirect }) => {
     expires: new Date(session.expiresAt),
   });
 
-  const safeNext = stored.next?.startsWith('/') ? stored.next : '/captain';
+  const safeNext =
+    stored.next && stored.next.startsWith('/') && !stored.next.startsWith('//')
+      ? stored.next
+      : '/captain';
   return redirect(safeNext);
 };

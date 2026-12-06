@@ -60,12 +60,12 @@ export async function resolveUserRole(
     .bind(normalized)
     .first<{ role: UserRole }>();
 
-  // Check players roster access & committee role
+  // Check players roster access & committee role (only active players)
   const playerRow = await db
     .prepare(
       `SELECT is_admin, is_captain, is_player_access, committee_position
        FROM players
-       WHERE LOWER(TRIM(COALESCE(email, ''))) = ?1
+       WHERE is_active = 1 AND LOWER(TRIM(COALESCE(email, ''))) = ?1
        LIMIT 1`
     )
     .bind(normalized)

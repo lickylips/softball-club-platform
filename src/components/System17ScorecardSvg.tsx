@@ -11,6 +11,7 @@ interface Props {
   teamLabel: string;
   subtitle?: string;
   lineup: ScorecardBatter[];
+  initialLineup?: ScorecardBatter[];
   cells: System17Cell[];
   maxInning: number;
   inningRuns: Record<number, number>;
@@ -108,6 +109,7 @@ export default function System17ScorecardSvg({
   teamLabel,
   subtitle = '',
   lineup,
+  initialLineup,
   cells,
   maxInning,
   inningRuns,
@@ -118,10 +120,10 @@ export default function System17ScorecardSvg({
 }: Props) {
   const innings = Array.from({ length: Math.max(7, maxInning) }, (_, i) => i + 1);
 
-  // Map (slotIdx, inning) -> list of cells (usually 1, could be 2 if batting around in a huge inning!)
+  // Map (slotIdx, playerId, inning) -> list of cells, plus fallback (slotIdx, inning)
   const cellMap = new Map<string, System17Cell[]>();
   for (const c of cells) {
-    const key = `${c.slotIdx}-${c.inning}`;
+    const key = `${c.slotIdx}-${c.playerId}-${c.inning}`;
     const arr = cellMap.get(key) || [];
     arr.push(c);
     cellMap.set(key, arr);
@@ -130,6 +132,43 @@ export default function System17ScorecardSvg({
   const boxByPlayer = new Map<number, PlayerBoxLine>();
   if (boxRows) {
     for (const r of boxRows) boxByPlayer.set(r.player_id, r);
+  }
+
+  // Build display rows per batting slot, preserving subbed-out starters AND showing mid-game subs underneath
+  const displayRows: Array<{ slotIdx: number; batter: ScorecardBatter; isSubRow: boolean }> = [];
+  const slotCount = Math.max(lineup.length, initialLineup?.length || 0);
+  for (let slotIdx = 0; slotIdx < slotCount; slotIdx++) {
+    const starter = initialLineup?.[slotIdx] || lineup[slotIdx];
+    const current = lineup[slotIdx];
+    const seenIds = new Set<number>();
+
+    if (starter) {
+      displayRows.push({ slotIdx, batter: starter, isSubRow: false });
+      seenIds.add(starter.player_id);
+    }
+
+    // Any other player who batted in this slot (mid-game subs)
+    for (const c of cells) {
+      if (c.slotIdx === slotIdx && !seenIds.has(c.playerId)) {
+        seenIds.add(c.playerId);
+        const boxInfo = boxByPlayer.get(c.playerId);
+        displayRows.push({
+          slotIdx,
+          batter: {
+            player_id: c.playerId,
+            display_name: boxInfo?.display_name || c.batterName,
+            position: boxInfo?.position || '',
+            started_on_bench: 1,
+          },
+          isSubRow: true,
+        });
+      }
+    }
+
+    if (current && !seenIds.has(current.player_id)) {
+      seenIds.add(current.player_id);
+      displayRows.push({ slotIdx, batter: current, isSubRow: true });
+    }
   }
 
   const teamTotals = boxRows
@@ -192,12 +231,19 @@ export default function System17ScorecardSvg({
             </tr>
           </thead>
           <tbody>
-            {lineup.map((batter, slotIdx) => {
+            {displayRows.map(({ slotIdx, batter, isSubRow }) => {
               const line = boxByPlayer.get(batter.player_id);
               return (
-                <tr key={`${batter.player_id}-${slotIdx}`} className="hover:bg-neutral-50/50">
+                <tr
+                  key={`${slotIdx}-${batter.player_id}`}
+                  className={isSubRow ? 'bg-amber-50/40 hover:bg-amber-50/70' : 'hover:bg-neutral-50/50'}
+                >
                   <td className="border border-neutral-300 px-2 py-1 font-bold text-neutral-900">
-                    <span className="text-neutral-400 font-mono mr-1.5">{slotIdx + 1}.</span>
+                    {isSubRow ? (
+                      <span className="text-amber-700 font-mono mr-1.5 text-[10px]">↳ SUB</span>
+                    ) : (
+                      <span className="text-neutral-400 font-mono mr-1.5">{slotIdx + 1}.</span>
+                    )}
                     {batter.display_name}
                     {batter.ball_size && (
                       <span className="ml-1 text-[10px] font-normal text-neutral-500">
@@ -209,7 +255,7 @@ export default function System17ScorecardSvg({
                     {batter.position || '-'}
                   </td>
                   {innings.map((inn) => {
-                    const list = cellMap.get(`${slotIdx}-${inn}`) || [];
+                    const list = cellMap.get(`${slotIdx}-${batter.player_id}-${inn}`) || [];
                     return (
                       <td key={inn} className="border border-neutral-300 p-0.5 align-middle">
                         {list.length <= 1 ? (

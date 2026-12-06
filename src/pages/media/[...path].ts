@@ -33,6 +33,8 @@ export const GET: APIRoute = async ({ params, locals, request }) => {
     else if (lower.endsWith('.svg')) headers.set('content-type', 'image/svg+xml');
   }
   headers.set('cache-control', 'public, max-age=31536000, immutable');
+  headers.set('x-content-type-options', 'nosniff');
+  headers.set('content-security-policy', "default-src 'none'; sandbox");
 
   const response = new Response(obj.body, { status: 200, headers });
   if (cache) {

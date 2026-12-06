@@ -132,12 +132,19 @@ export function validateSoftballLeinsterLineup(
   const maleCount = bigBallCount;
   const femaleCount = smallBallCount;
 
-  // 1. Minimum starters check
-  if (activeBatters.length < rules.minStarters) {
+  // 1. Minimum starters check (allow 9-player shorthanded lineup as warning)
+  const isShorthanded = activeBatters.length === rules.minStarters - 1;
+  if (activeBatters.length < rules.minStarters - 1) {
     issues.push({
       severity: 'error',
       code: 'MIN_STARTERS',
-      message: `Need at least ${rules.minStarters} batters in the lineup (currently ${activeBatters.length}).`,
+      message: `Need at least ${rules.minStarters} batters in the lineup (9 minimum shorthanded; currently ${activeBatters.length}).`,
+    });
+  } else if (isShorthanded) {
+    issues.push({
+      severity: 'warning',
+      code: 'SHORTHANDED_LINEUP',
+      message: `Shorthanded lineup (9 batters): Softball Leinster allows starting with 9 players (5+4 split) with an automatic out in the 10th slot.`,
     });
   }
 
@@ -149,18 +156,20 @@ export function validateSoftballLeinsterLineup(
       message: `${unknownBallCount} player(s) are missing a ball size (11" / 12"). Set ball size in /admin -> Roster for full rule validation.`,
     });
   } else {
-    if (bigBallCount < rules.minMale) {
+    const min12Required = isShorthanded ? Math.max(1, rules.minMale - 1) : rules.minMale;
+    const min11Required = isShorthanded ? Math.max(1, rules.minFemale - 1) : rules.minFemale;
+    if (bigBallCount < min12Required) {
       issues.push({
         severity: 'error',
         code: 'MIN_12_BALL',
-        message: `Need at least ${rules.minMale} 12" batters (currently ${bigBallCount}x12" / ${smallBallCount}x11").`,
+        message: `Need at least ${min12Required} 12" batters (currently ${bigBallCount}x12" / ${smallBallCount}x11").`,
       });
     }
-    if (smallBallCount < rules.minFemale) {
+    if (smallBallCount < min11Required) {
       issues.push({
         severity: 'error',
         code: 'MIN_11_BALL',
-        message: `Need at least ${rules.minFemale} 11" batters (currently ${bigBallCount}x12" / ${smallBallCount}x11").`,
+        message: `Need at least ${min11Required} 11" batters (currently ${bigBallCount}x12" / ${smallBallCount}x11").`,
       });
     }
   }
@@ -172,7 +181,6 @@ export function validateSoftballLeinsterLineup(
     const doubled = [...activeBatters, ...activeBatters.slice(0, maxRun)];
     let runBall = '';
     let runLen = 0;
-    let flaggedWrap = false;
 
     for (let i = 0; i < doubled.length; i++) {
       const b = getEffectiveBall(doubled[i]);
@@ -182,7 +190,7 @@ export function validateSoftballLeinsterLineup(
         runBall = b;
         runLen = 1;
       }
-      if (runLen > maxRun && !flaggedWrap) {
+      if (runLen === maxRun + 1) {
         const isWrap = i >= n;
         const otherBall = b === '11' ? '12' : '11';
         const wrapTip =
@@ -195,7 +203,6 @@ export function validateSoftballLeinsterLineup(
             ? `More than ${maxRun} consecutive ${b}" batters when wrapping from bottom of order back to #1. ${wrapTip}`
             : `More than ${maxRun} consecutive ${b}" batters around batting slot #${i + 1} (${doubled[i].display_name}). ${inlineTip}`,
         });
-        flaggedWrap = true;
       }
     }
   }
@@ -224,6 +231,14 @@ export function validateSoftballLeinsterLineup(
       const pos = getPos(p);
       return pos && !EXTRA_HITTER_POS.has(pos);
     });
+
+    if (defensiveSlots.length > 10) {
+      issues.push({
+        severity: 'error',
+        code: 'TOO_MANY_FIELDERS',
+        message: `${prefix}Too many fielders assigned (${defensiveSlots.length}). Maximum 10 defensive positions allowed; assign extra batters as EH or DH.`,
+      });
+    }
 
     const posCounts = new Map<string, string[]>();
     for (const p of defensiveSlots) {

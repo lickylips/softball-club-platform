@@ -11,8 +11,8 @@ export const GET: APIRoute = async ({ locals }) => {
     db.prepare('SELECT * FROM venues ORDER BY name ASC').all(),
     db.prepare('SELECT * FROM teams ORDER BY is_club_team DESC, name ASC').all(),
     db.prepare('SELECT * FROM players ORDER BY is_active DESC, display_name ASC').all(),
-    db.prepare('SELECT * FROM events ORDER BY start_time DESC LIMIT 100').all(),
-    db.prepare('SELECT id, event_id, slug, title, published_at, summary, author FROM match_reports ORDER BY published_at DESC LIMIT 50').all(),
+    db.prepare('SELECT * FROM events ORDER BY start_time DESC LIMIT 250').all(),
+    db.prepare('SELECT id, event_id, slug, title, published_at, summary, body_markdown, author FROM match_reports ORDER BY published_at DESC LIMIT 100').all(),
   ]);
 
   return new Response(

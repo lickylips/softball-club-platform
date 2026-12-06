@@ -263,6 +263,10 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
     ]);
   };
 
+  const removeFromBench = (playerId: number) => {
+    setBench((prev) => prev.filter((p) => p.player_id !== playerId));
+  };
+
   const addSquadPlayer = (playerId: number) => {
     if (!playerId) return;
     const exists =
@@ -357,26 +361,64 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
     flash('Copied lineup for WhatsApp!');
   };
 
-  const openJotForm = async () => {
-    await navigator.clipboard.writeText(buildWhatsAppText());
+  const openJotForm = () => {
+    // Open synchronously before async clipboard write so iOS Safari does not block the popup
     window.open(jotformUrl, '_blank', 'noopener,noreferrer');
-    flash('Copied lineup to clipboard and opened Softball Leinster JotForm!');
+    navigator.clipboard
+      ?.writeText(buildWhatsAppText())
+      .then(() => flash('Copied lineup to clipboard and opened Softball Leinster JotForm!'))
+      .catch(() => flash('Opened Softball Leinster JotForm!'));
   };
 
   const toggleTrainingAttendance = async (playerId: number) => {
     if (!selectedEventId) return;
+    const prevRsvps = rsvps;
     const isAttending = rsvpMap.get(playerId)?.status === 'in';
-    const res = await fetch('/api/captain/training', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        event_id: Number(selectedEventId),
-        player_id: playerId,
-        attended: !isAttending,
-      }),
+    const nextAttended = !isAttending;
+
+    // Optimistic update so tapping 15 players does not flash/scroll-jump
+    setRsvps((prev) => {
+      const filtered = prev.filter((r) => r.player_id !== playerId);
+      return nextAttended
+        ? [...filtered, { player_id: playerId, status: 'in', note: '' }]
+        : filtered;
     });
-    if (res.ok) {
-      await loadMatchday(selectedEventId);
+
+    try {
+      const res = await fetch('/api/captain/training', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event_id: Number(selectedEventId),
+          player_id: playerId,
+          attended: nextAttended,
+        }),
+      });
+      if (!res.ok) {
+        setRsvps(prevRsvps);
+        flash('Could not save attendance change. Please retry.');
+      } else {
+        // Refresh leaderboard count quietly in background
+        const pName = playerMap.get(playerId)?.display_name || '';
+        setTrainingLeaderboard((prev) => {
+          const exists = prev.some((r) => r.player_id === playerId);
+          const updated = exists
+            ? prev
+                .map((r) =>
+                  r.player_id === playerId
+                    ? { ...r, sessions_attended: Math.max(0, r.sessions_attended + (nextAttended ? 1 : -1)) }
+                    : r
+                )
+                .filter((r) => r.sessions_attended > 0)
+            : nextAttended && pName
+              ? [...prev, { player_id: playerId, display_name: pName, sessions_attended: 1 }]
+              : prev;
+          return [...updated].sort((a, b) => b.sessions_attended - a.sessions_attended);
+        });
+      }
+    } catch {
+      setRsvps(prevRsvps);
+      flash('Network error saving attendance.');
     }
   };
 
@@ -803,14 +845,25 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
                               {Number(stats?.obp || 0).toFixed(3)}
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => moveToLineup(b.player_id)}
-                            className="px-2.5 py-1.5 rounded text-xs font-bold text-white shrink-0"
-                            style={{ backgroundColor: 'var(--club-primary)' }}
-                          >
-                            Add In
-                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => moveToLineup(b.player_id)}
+                              className="px-2.5 py-1.5 rounded text-xs font-bold text-white"
+                              style={{ backgroundColor: 'var(--club-primary)' }}
+                            >
+                              Add In
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeFromBench(b.player_id)}
+                              title="Remove player from matchday card"
+                              aria-label={`Remove ${b.display_name} from bench`}
+                              className="px-2 py-1.5 rounded border border-red-200 bg-white text-xs font-bold text-red-700 hover:bg-red-50"
+                            >
+                              ×
+                            </button>
+                          </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-neutral-200/70">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">

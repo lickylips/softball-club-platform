@@ -213,10 +213,15 @@ export default function AdminDashboard({
   const [boxRows, setBoxRows] = useState<BoxScoreRow[]>([]);
 
   // Report form
+  const [repEditId, setRepEditId] = useState<number | null>(null);
   const [repTitle, setRepTitle] = useState('');
   const [repEventId, setRepEventId] = useState('');
   const [repSummary, setRepSummary] = useState('');
   const [repBody, setRepBody] = useState('');
+
+  // Quick search filters
+  const [fixtureSearch, setFixtureSearch] = useState('');
+  const [rosterSearch, setRosterSearch] = useState('');
 
   const loadAll = async () => {
     setLoading(true);
@@ -416,6 +421,7 @@ export default function AdminDashboard({
   };
 
   const handleDeleteVenue = async (id: number) => {
+    if (!window.confirm('Delete this venue? Linked teams and fixtures will keep their venue name text.')) return;
     const res = await fetch('/api/admin/venues', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
@@ -649,6 +655,7 @@ export default function AdminDashboard({
   };
 
   const handleDeleteRosterTag = async (tag: RosterTag) => {
+    if (!window.confirm(`Remove ${tag.player_name} (${tag.season_year} · ${tag.team_name})?`)) return;
     const res = await fetch('/api/admin/roster-role', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
@@ -719,6 +726,7 @@ export default function AdminDashboard({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        id: repEditId ?? undefined,
         title: repTitle,
         event_id: repEventId ? Number(repEventId) : null,
         summary: repSummary,
@@ -727,10 +735,8 @@ export default function AdminDashboard({
       }),
     });
     if (res.ok) {
-      setRepTitle('');
-      setRepSummary('');
-      setRepBody('');
-      flash('Match report published!');
+      flash(repEditId ? 'Match report updated!' : 'Match report published!');
+      resetReportForm();
       await loadAll();
     } else {
       flash('Error publishing report');
@@ -754,7 +760,40 @@ export default function AdminDashboard({
     }
   };
 
+  const resetReportForm = () => {
+    setRepEditId(null);
+    setRepTitle('');
+    setRepEventId('');
+    setRepSummary('');
+    setRepBody('');
+  };
+
+  const startEditReport = (r: { id: number; event_id?: number | null; title: string; summary?: string; body_markdown?: string }) => {
+    setRepEditId(r.id);
+    setRepTitle(r.title || '');
+    setRepEventId(r.event_id ? String(r.event_id) : '');
+    setRepSummary(r.summary || '');
+    setRepBody(r.body_markdown || '');
+  };
+
+  const handleDeleteReport = async (id: number, title: string) => {
+    if (!window.confirm(`Delete match report "${title}"? This cannot be undone.`)) return;
+    const res = await fetch('/api/admin/reports', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+    if (res.ok) {
+      if (repEditId === id) resetReportForm();
+      flash('Match report deleted.');
+      await loadAll();
+    } else {
+      flash('Error deleting report');
+    }
+  };
+
   const handleRevokeAccessUser = async (email: string) => {
+    if (!window.confirm(`Revoke access for ${email} and immediately sign them out?`)) return;
     const res = await fetch('/api/admin/users', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
@@ -827,7 +866,13 @@ export default function AdminDashboard({
       </div>
 
       {notice && (
-        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+        <div
+          className={`rounded-lg border px-4 py-3 text-sm font-medium ${
+            notice.toLowerCase().includes('error') || notice.toLowerCase().includes('failed')
+              ? 'border-red-300 bg-red-50 text-red-900'
+              : 'border-emerald-300 bg-emerald-50 text-emerald-900'
+          }`}
+        >
           {notice}
         </div>
       )}
@@ -1626,11 +1671,27 @@ export default function AdminDashboard({
                   <h2 className="club-heading text-xl font-bold mb-1" style={{ color: 'var(--club-primary)' }}>
                     Squad Roster ({players.length})
                   </h2>
-                  <p className="text-xs text-neutral-500 mb-3">
-                    Click the pencil icon next to any player to edit their profile, upload a photo, set visibility toggles, or assign historical seasons.
+                  <p className="text-xs text-neutral-500 mb-2">
+                    Click the pencil icon next to any player to edit their profile, upload a photo, set access &amp; committee roles, or assign historical seasons.
                   </p>
+                  <input
+                    value={rosterSearch}
+                    onChange={(e) => setRosterSearch(e.target.value)}
+                    placeholder="Search players by name, email, or role..."
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-1.5 text-xs mb-3"
+                  />
                   <ul className="divide-y divide-neutral-200 max-h-[580px] overflow-y-auto text-sm">
-                    {players.map((p) => (
+                    {players
+                      .filter((p) => {
+                        const q = rosterSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          p.display_name.toLowerCase().includes(q) ||
+                          (p.email || '').toLowerCase().includes(q) ||
+                          (p.committee_position || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((p) => (
                       <li key={p.id} className="py-2 flex items-center justify-between gap-2 hover:bg-neutral-50 px-1 rounded">
                         <div className="flex items-center gap-2.5 min-w-0">
                           {p.photo_url ? (
@@ -1935,7 +1996,7 @@ export default function AdminDashboard({
               showEventSelector={true}
               onSaved={(msg) => {
                 flash(msg);
-                loadData();
+                loadAll();
               }}
             />
           )}
@@ -1943,9 +2004,20 @@ export default function AdminDashboard({
           {tab === 'reports' && (
             <div className="grid gap-6 lg:grid-cols-2">
               <form onSubmit={handlePublishReport} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
-                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
-                  Publish Match Report
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                    {repEditId ? 'Edit Match Report' : 'Publish Match Report'}
+                  </h2>
+                  {repEditId && (
+                    <button
+                      type="button"
+                      onClick={resetReportForm}
+                      className="text-xs font-bold text-neutral-500 underline"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
                 <input required value={repTitle} onChange={(e) => setRepTitle(e.target.value)} placeholder="Headline" className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
                 <select value={repEventId} onChange={(e) => setRepEventId(e.target.value)} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
                   <option value="">Link to fixture (optional)</option>
@@ -1956,7 +2028,7 @@ export default function AdminDashboard({
                 <input value={repSummary} onChange={(e) => setRepSummary(e.target.value)} placeholder="Short summary" className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
                 <textarea required rows={8} value={repBody} onChange={(e) => setRepBody(e.target.value)} placeholder="Write match report in Markdown..." className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm font-mono" />
                 <button type="submit" className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2" style={{ backgroundColor: 'var(--club-primary)' }}>
-                  <Save size={16} /> Publish Report
+                  <Save size={16} /> {repEditId ? 'Update Report' : 'Publish Report'}
                 </button>
               </form>
 
@@ -1966,9 +2038,29 @@ export default function AdminDashboard({
                 </h2>
                 <ul className="divide-y divide-neutral-200 max-h-96 overflow-y-auto text-sm">
                   {reports.map((r) => (
-                    <li key={r.id} className="py-2.5">
-                      <a href={`/reports/${r.slug}`} className="font-semibold hover:underline">{r.title}</a>
-                      <div className="text-xs text-neutral-500">{r.published_at.slice(0, 10)}</div>
+                    <li key={r.id} className="py-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <a href={`/reports/${r.slug}`} className="font-semibold hover:underline block truncate">{r.title}</a>
+                        <div className="text-xs text-neutral-500">{r.published_at.slice(0, 10)}</div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => startEditReport(r)}
+                          className="p-1.5 rounded hover:bg-neutral-100 text-neutral-700"
+                          title="Edit report"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteReport(r.id, r.title)}
+                          className="p-1.5 rounded hover:bg-red-50 text-red-600"
+                          title="Delete report"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>

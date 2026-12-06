@@ -488,10 +488,25 @@ export function replayScorecard(state: ScorecardState): ReplayedGame {
           pushRunners(1, runnerObj, true);
           break;
         case 'BB2':
-          // Softball Leinster 2-base walk (12" walked before 11")
+          // Softball Leinster 2-base walk (12" walked before 11"): only forced runners advance
           if (ourLine) ourLine.bb++;
           else oppTotals.bb++;
-          pushRunners(2, runnerObj, false);
+          // Step 1: Batter takes 1B (forces any chain starting at 1B)
+          pushRunners(1, runnerObj, true);
+          // Step 2: Batter takes 2B (forces runner on 2B -> 3B, and 3B -> Home if forced)
+          if (bases[1]) {
+            if (bases[2]) {
+              scoreRunner(bases[2]!, activeSide, inning);
+              runsOnPlay++;
+            }
+            bases[2] = bases[1];
+            if (bases[2]?.cellRef && bases[2]!.cellRef!.basesReached < 3) {
+              bases[2]!.cellRef!.basesReached = 3;
+            }
+          }
+          bases[1] = runnerObj;
+          bases[0] = null;
+          if (runnerObj.cellRef) runnerObj.cellRef.basesReached = 2;
           break;
         case 'E':
           if (ourLine) ourLine.ab++;
@@ -501,13 +516,31 @@ export function replayScorecard(state: ScorecardState): ReplayedGame {
         case 'FC':
           if (ourLine) ourLine.ab++;
           else oppTotals.ab++;
-          // Lead runner out if someone on base, batter reaches 1B
+          // Put out the forced/occupied runner (1B first, then 2B, then 3B), batter reaches 1B
           if (bases[0]) {
-            const lead = bases[0];
+            const outRunner = bases[0];
             outs++;
-            if (lead.cellRef && !lead.cellRef.outNumber) {
-              lead.cellRef.outNumber = Math.min(3, outs) as 1 | 2 | 3;
+            if (outRunner.cellRef && !outRunner.cellRef.outNumber) {
+              outRunner.cellRef.outNumber = Math.min(3, outs) as 1 | 2 | 3;
             }
+            bases[0] = runnerObj;
+            cell.basesReached = 1;
+          } else if (bases[1]) {
+            const outRunner = bases[1];
+            outs++;
+            if (outRunner.cellRef && !outRunner.cellRef.outNumber) {
+              outRunner.cellRef.outNumber = Math.min(3, outs) as 1 | 2 | 3;
+            }
+            bases[1] = null;
+            bases[0] = runnerObj;
+            cell.basesReached = 1;
+          } else if (bases[2]) {
+            const outRunner = bases[2];
+            outs++;
+            if (outRunner.cellRef && !outRunner.cellRef.outNumber) {
+              outRunner.cellRef.outNumber = Math.min(3, outs) as 1 | 2 | 3;
+            }
+            bases[2] = null;
             bases[0] = runnerObj;
             cell.basesReached = 1;
           } else {

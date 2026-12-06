@@ -432,7 +432,7 @@ const buildUrl = (nextView: 'list' | 'calendar') => {
                       {ev.title}
                     </a>
                     <div class="text-xs text-neutral-500 mt-0.5">
-                      {new Date(ev.start_time).toLocaleString([], {
+                      {new Date(ev.start_time).toLocaleString('en-IE', {
                         dateStyle: 'medium',
                         timeStyle: 'short',
                       })}{' '}
@@ -449,10 +449,13 @@ const buildUrl = (nextView: 'list' | 'calendar') => {
                         class={`px-3 py-1.5 rounded-lg font-bold text-sm ${
                           ev.runs_for > ev.runs_against
                             ? 'text-white'
-                            : 'bg-red-100 text-red-900'
+                            : ev.runs_for < ev.runs_against
+                              ? 'bg-red-100 text-red-900'
+                              : 'bg-neutral-200 text-neutral-800'
                         }`}
                         style={ev.runs_for > ev.runs_against ? 'background-color: var(--club-primary);' : ''}
                       >
+                        {ev.runs_for > ev.runs_against ? 'W ' : ev.runs_for < ev.runs_against ? 'L ' : 'T '}
                         {ev.runs_for} - {ev.runs_against}
                       </span>
                     ) : (

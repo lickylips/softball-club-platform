@@ -104,7 +104,11 @@ export const POST: APIRoute = async ({ locals, request }) => {
     });
   }
 
-  const slug = `${body.start_time.slice(0, 10)}-${slugify(title)}`;
+  let slug = `${body.start_time.slice(0, 10)}-${slugify(title)}`;
+  const existingSlug = await db.prepare('SELECT id FROM events WHERE slug = ?1 LIMIT 1').bind(slug).first();
+  if (existingSlug) {
+    slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+  }
   const res = await db
     .prepare(
       `INSERT INTO events (slug, season_id, event_type, title, team_id, opponent_team_id, is_home, venue, venue_id, start_time, status, runs_for, runs_against, notes_markdown)

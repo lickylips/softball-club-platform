@@ -185,14 +185,17 @@ if (db) {
         <p class="text-sm text-neutral-500">No completed matches recorded yet.</p>
       ) : (
         <ul class="divide-y divide-neutral-200">
-          {recentResults.map((ev) => (
+          {recentResults.map((ev) => {
+            const isWin = ev.runs_for !== null && ev.runs_against !== null && ev.runs_for > ev.runs_against;
+            const isLoss = ev.runs_for !== null && ev.runs_against !== null && ev.runs_for < ev.runs_against;
+            return (
             <li class="py-3 flex items-center justify-between gap-4">
               <div>
                 <a href={`/fixtures/${ev.slug}`} class="font-semibold hover:underline">
                   {ev.title}
                 </a>
                 <div class="text-xs text-neutral-500 flex flex-wrap items-center gap-2 mt-0.5">
-                  <span>{new Date(ev.start_time).toLocaleDateString()} · {ev.venue || 'TBC'}</span>
+                  <span>{new Date(ev.start_time).toLocaleDateString('en-IE', { dateStyle: 'medium' })} · {ev.venue || 'TBC'}</span>
                   {ev.report_slug && (
                     <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase text-neutral-900" style="background-color: var(--club-tint);">
                       Report
@@ -203,10 +206,16 @@ if (db) {
               <div class="text-sm font-bold shrink-0">
                 {ev.status === 'completed' && ev.runs_for !== null && ev.runs_against !== null ? (
                   <span
-                    class="px-2.5 py-1 rounded text-white"
-                    style="background-color: var(--club-primary);"
+                    class={`px-2.5 py-1 rounded font-bold ${
+                      isWin
+                        ? 'text-white'
+                        : isLoss
+                          ? 'bg-red-100 text-red-900'
+                          : 'bg-neutral-200 text-neutral-800'
+                    }`}
+                    style={isWin ? 'background-color: var(--club-primary);' : ''}
                   >
-                    {ev.runs_for} - {ev.runs_against}
+                    {isWin ? 'W ' : isLoss ? 'L ' : 'T '}{ev.runs_for} - {ev.runs_against}
                   </span>
                 ) : (
                   <span class="px-2.5 py-1 rounded bg-neutral-100 text-neutral-700 uppercase text-xs">
@@ -215,7 +224,8 @@ if (db) {
                 )}
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </section>
@@ -293,7 +303,7 @@ if (db) {
           )}
           <div class="p-4 flex-1">
             <div class="text-xs text-neutral-500 mb-1">
-              {new Date(rep.published_at).toLocaleDateString()}
+              {new Date(rep.published_at).toLocaleDateString('en-IE', { dateStyle: 'medium' })}
             </div>
             <div class="font-bold text-base mb-1">{rep.title}</div>
             {rep.summary && <p class="text-sm text-neutral-600 line-clamp-2">{rep.summary}</p>}

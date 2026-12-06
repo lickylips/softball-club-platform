@@ -46,6 +46,12 @@ export const POST: APIRoute = async ({ locals, request }) => {
 
   if (body.id) {
     if (isAdminActor) {
+      const prevRow = await db
+        .prepare('SELECT email FROM players WHERE id = ?1 LIMIT 1')
+        .bind(body.id)
+        .first<{ email: string | null }>();
+      const prevEmail = (prevRow?.email || '').trim().toLowerCase();
+
       await db
         .prepare(
           `UPDATE players
@@ -79,15 +85,24 @@ export const POST: APIRoute = async ({ locals, request }) => {
           body.id
         )
         .run();
+
+      // Invalidate existing sessions for old/new emails so role changes or revocations take effect immediately
+      const emailsToClear = new Set([prevEmail, normalizedEmail].filter(Boolean));
+      for (const em of emailsToClear) {
+        if (em !== locals.user?.email?.toLowerCase()) {
+          await db.prepare('DELETE FROM sessions WHERE LOWER(email) = ?1').bind(em).run();
+        }
+      }
     } else {
+      // Non-admin Committee users cannot modify email or access flags (prevents privilege escalation)
       await db
         .prepare(
           `UPDATE players
            SET first_name = ?1, last_name = ?2, display_name = ?3, jersey_number = ?4,
                ball_size = ?5, gender = ?6, preferred_positions = ?7, bio_markdown = ?8,
-               photo_url = ?9, awards = ?10, email = ?11, is_active = ?12,
-               hide_stats = ?13, hide_games = ?14, hide_bio = ?15
-           WHERE id = ?16`
+               photo_url = ?9, awards = ?10, is_active = ?11,
+               hide_stats = ?12, hide_games = ?13, hide_bio = ?14
+           WHERE id = ?15`
         )
         .bind(
           body.first_name.trim(),
@@ -100,7 +115,6 @@ export const POST: APIRoute = async ({ locals, request }) => {
           body.bio_markdown || '',
           (body.photo_url || '').trim(),
           (body.awards || '').trim(),
-          normalizedEmail,
           body.is_active ?? 1,
           body.hide_stats ? 1 : 0,
           body.hide_games ? 1 : 0,
@@ -114,7 +128,12 @@ export const POST: APIRoute = async ({ locals, request }) => {
     });
   }
 
-  const slug = slugify(displayName);
+  let slug = slugify(displayName);
+  const existingSlug = await db.prepare('SELECT id FROM players WHERE slug = ?1 LIMIT 1').bind(slug).first();
+  if (existingSlug) {
+    slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+  }
+
   const res = await db
     .prepare(
       `INSERT INTO players (slug, first_name, last_name, display_name, jersey_number, ball_size, gender, preferred_positions, bio_markdown, photo_url, awards, email, is_active, hide_stats, hide_games, hide_bio, is_admin, is_captain, is_player_access, committee_position)
@@ -132,7 +151,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
       body.bio_markdown || '',
       (body.photo_url || '').trim(),
       (body.awards || '').trim(),
-      normalizedEmail,
+      isAdminActor ? normalizedEmail : '',
       body.is_active ?? 1,
       body.hide_stats ? 1 : 0,
       body.hide_games ? 1 : 0,

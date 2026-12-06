@@ -4,6 +4,7 @@ import { clubConfig } from '../../lib/clubConfig';
 import { renderMarkdown } from '../../lib/markdown';
 
 const db = Astro.locals.runtime?.env?.DB;
+const isSignedIn = Boolean(Astro.locals.user);
 const { slug } = Astro.params;
 
 let event: {
@@ -299,7 +300,7 @@ for (const g of headToHead) {
         )}
         <h1 class="club-heading text-3xl sm:text-4xl font-extrabold mb-2">{event.title}</h1>
         <p class="text-sm opacity-90">
-          {new Date(event.start_time).toLocaleString([], {
+          {new Date(event.start_time).toLocaleString('en-IE', {
             dateStyle: 'full',
             timeStyle: 'short',
           })}{' '}
@@ -326,6 +327,18 @@ for (const g of headToHead) {
               Parking &amp; Pitch Access
             </span>
             {event.venue_notes}
+          </div>
+        )}
+
+        {event.status === 'scheduled' && (
+          <div class="mt-4 flex flex-wrap items-center gap-3">
+            <a
+              href={`/rsvp?event=${event.id}`}
+              class="touch-target inline-flex items-center px-5 py-2.5 rounded-lg font-extrabold text-sm text-neutral-900 shadow hover:opacity-95"
+              style="background-color: var(--club-accent);"
+            >
+              RSVP for this Event
+            </a>
           </div>
         )}
 
@@ -358,13 +371,15 @@ for (const g of headToHead) {
                   : 'Inning-by-Inning Breakdown'}
               </span>
             </div>
-            <a
-              href={`/scorekeeper?event=${event.id}`}
-              class="text-xs font-bold underline"
-              style="color: var(--club-primary);"
-            >
-              Open Live Scorekeeper ↗
-            </a>
+            {isSignedIn && (
+              <a
+                href={`/scorekeeper?event=${event.id}`}
+                class="text-xs font-bold underline"
+                style="color: var(--club-primary);"
+              >
+                Open Live Scorekeeper ↗
+              </a>
+            )}
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-center border-collapse">
@@ -428,17 +443,12 @@ for (const g of headToHead) {
         </section>
       )}
 
-      {mapLinks.embedUrl && (
+      {mapLinks.embedUrl && event.status !== 'completed' && (
         <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="club-heading text-xl font-bold" style="color: var(--club-primary);">
-                Venue &amp; Directions: {event.venue || 'Pitch Location'}
-              </h2>
-              {event.venue_notes && (
-                <p class="text-xs text-neutral-600 mt-0.5 whitespace-pre-line">{event.venue_notes}</p>
-              )}
-            </div>
+            <h2 class="club-heading text-xl font-bold" style="color: var(--club-primary);">
+              Venue &amp; Directions: {event.venue || 'Pitch Location'}
+            </h2>
             {mapLinks.externalUrl && (
               <a
                 href={mapLinks.externalUrl}
@@ -475,7 +485,7 @@ for (const g of headToHead) {
           )}
           <div class="p-6 sm:p-8">
             <div class="text-xs uppercase font-bold tracking-wider text-neutral-500 mb-1">
-              Match Report · {new Date(linkedReport.published_at).toLocaleDateString([], { dateStyle: 'long' })}
+              Match Report · {new Date(linkedReport.published_at).toLocaleDateString('en-IE', { dateStyle: 'long' })}
             </div>
             <h2 class="club-heading text-2xl sm:text-3xl font-bold mb-4" style="color: var(--club-primary);">
               {linkedReport.title}
@@ -697,7 +707,7 @@ for (const g of headToHead) {
                       )}
                     </div>
                     <div class="text-xs text-neutral-500 mt-0.5">
-                      {new Date(g.start_time).toLocaleDateString([], { dateStyle: 'medium' })} ·{' '}
+                      {new Date(g.start_time).toLocaleDateString('en-IE', { dateStyle: 'medium' })} ·{' '}
                       {g.venue || 'Venue TBC'}
                     </div>
                   </div>
@@ -737,6 +747,37 @@ for (const g of headToHead) {
             Match Notes
           </h2>
           <div set:html={renderMarkdown(event.notes_markdown)} />
+        </section>
+      )}
+
+      {mapLinks.embedUrl && event.status === 'completed' && (
+        <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="club-heading text-xl font-bold" style="color: var(--club-primary);">
+              Venue &amp; Directions: {event.venue || 'Pitch Location'}
+            </h2>
+            {mapLinks.externalUrl && (
+              <a
+                href={mapLinks.externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold text-white hover:opacity-90 shrink-0"
+                style="background-color: var(--club-primary);"
+              >
+                Open in Google Maps ↗
+              </a>
+            )}
+          </div>
+          <div class="overflow-hidden rounded-lg border border-neutral-200">
+            <iframe
+              title={`Map for ${event.venue || event.title}`}
+              src={mapLinks.embedUrl}
+              class="w-full h-64 sm:h-72 border-0"
+              loading="lazy"
+              referrerpolicy="no-referrer-when-downgrade"
+              allowfullscreen
+            />
+          </div>
         </section>
       )}
     </div>

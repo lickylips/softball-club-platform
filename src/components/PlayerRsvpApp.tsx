@@ -63,10 +63,13 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
   const [requireJoinCode, setRequireJoinCode] = useState(false);
 
   const [myPlayerId, setMyPlayerId] = useState('');
+  const [switchingPlayer, setSwitchingPlayer] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [note, setNote] = useState('');
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [isError, setIsError] = useState(false);
 
   useEffect(() => {
     const savedPlayer = localStorage.getItem(STORAGE_PLAYER_KEY);
@@ -76,21 +79,26 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
   }, []);
 
   const fetchData = async (evId?: string) => {
-    const qs = evId ? `?event_id=${evId}` : '';
-    const res = await fetch(`/api/rsvp${qs}`);
-    if (!res.ok) return;
-    const data = await res.json();
-    setEvents(data.events || []);
-    if (!evId && data.selectedEventId) {
-      setSelectedEventId(String(data.selectedEventId));
-    }
-    setPlayers(data.players || []);
-    setClubTeams(data.clubTeams || []);
-    setRsvps(data.rsvps || []);
-    setPublishedLineup(data.publishedLineup || null);
-    setRequireJoinCode(Boolean(data.requireJoinCode));
-    if (data.signedInPlayerId && !evId) {
-      setMyPlayerId(String(data.signedInPlayerId));
+    setLoading(true);
+    try {
+      const qs = evId ? `?event_id=${evId}` : '';
+      const res = await fetch(`/api/rsvp${qs}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setEvents(data.events || []);
+      if (!evId && data.selectedEventId) {
+        setSelectedEventId(String(data.selectedEventId));
+      }
+      setPlayers(data.players || []);
+      setClubTeams(data.clubTeams || []);
+      setRsvps(data.rsvps || []);
+      setPublishedLineup(data.publishedLineup || null);
+      setRequireJoinCode(Boolean(data.requireJoinCode));
+      if (data.signedInPlayerId && !evId) {
+        setMyPlayerId(String(data.signedInPlayerId));
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -98,18 +106,26 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
     fetchData(selectedEventId || undefined);
   }, [selectedEventId]);
 
+  const currentRsvp = rsvps.find((r) => String(r.player_id) === myPlayerId);
+  useEffect(() => {
+    setNote(currentRsvp?.note || '');
+  }, [myPlayerId, selectedEventId, currentRsvp?.note]);
+
   const handleSelectPlayer = (val: string) => {
     setMyPlayerId(val);
     localStorage.setItem(STORAGE_PLAYER_KEY, val);
+    if (val) setSwitchingPlayer(false);
   };
 
   const submitRsvp = async (status: 'in' | 'maybe' | 'out') => {
     if (!myPlayerId || !selectedEventId) {
+      setIsError(true);
       setMessage('Please pick your name first.');
       return;
     }
     setSaving(true);
     setMessage('');
+    setIsError(false);
     if (joinCode) localStorage.setItem(STORAGE_CODE_KEY, joinCode);
 
     const res = await fetch('/api/rsvp', {
@@ -125,10 +141,12 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
     });
     setSaving(false);
     if (res.ok) {
+      setIsError(false);
       setMessage(`Saved! You are marked as "${status.toUpperCase()}".`);
       await fetchData(selectedEventId);
     } else {
       const err = await res.json().catch(() => ({}));
+      setIsError(true);
       setMessage(err.error || 'Could not save RSVP.');
     }
   };
@@ -138,8 +156,17 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
   const outList = rsvps.filter((r) => r.status === 'out');
   const inBigBall = inList.filter((r) => r.ball_size === '12' || (!r.ball_size && r.gender === 'M')).length;
   const inSmallBall = inList.filter((r) => r.ball_size === '11' || (!r.ball_size && r.gender === 'F')).length;
-  const currentRsvp = rsvps.find((r) => String(r.player_id) === myPlayerId);
   const selectedEvent = events.find((ev) => String(ev.id) === selectedEventId);
+  const myPlayer = players.find((p) => String(p.id) === myPlayerId);
+
+  const formatEventOption = (ev: EventItem) => {
+    const d = new Date(ev.start_time);
+    const datePart = Number.isNaN(d.getTime())
+      ? ev.start_time.slice(0, 10)
+      : d.toLocaleDateString('en-IE', { weekday: 'short', day: 'numeric', month: 'short' });
+    const timePart = ev.start_time.length >= 16 ? ` ${ev.start_time.slice(11, 16)}` : '';
+    return `${datePart}${timePart} - ${ev.title}${ev.venue ? ` (${ev.venue})` : ''}`;
+  };
 
   const shortTeamLabel = (fullName: string) => {
     const words = fullName.trim().split(/\s+/);
@@ -167,15 +194,20 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
             Select Fixture or Training
           </label>
           <select
+            aria-label="Select Fixture or Training"
             value={selectedEventId}
             onChange={(e) => setSelectedEventId(e.target.value)}
             className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-3 text-sm font-semibold"
           >
-            {events.map((ev) => (
-              <option key={ev.id} value={ev.id}>
-                {ev.start_time.slice(0, 10)} - {ev.title} ({ev.venue || 'TBC'})
-              </option>
-            ))}
+            {loading && events.length === 0 ? (
+              <option value="">Loading upcoming fixtures...</option>
+            ) : (
+              events.map((ev) => (
+                <option key={ev.id} value={ev.id}>
+                  {formatEventOption(ev)}
+                </option>
+              ))
+            )}
           </select>
         </div>
 
@@ -207,18 +239,35 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
           <label className="block text-xs font-bold uppercase text-neutral-500 mb-1">
             Who Are You?
           </label>
-          <select
-            value={myPlayerId}
-            onChange={(e) => handleSelectPlayer(e.target.value)}
-            className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-3 text-sm font-semibold"
-          >
-            <option value="">-- Pick your name from the squad --</option>
-            {players.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.display_name} {p.jersey_number ? `#${p.jersey_number}` : ''}
-              </option>
-            ))}
-          </select>
+          {myPlayer && !switchingPlayer ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-sm">
+              <span className="font-bold text-emerald-950">
+                RSVPing as {myPlayer.display_name}
+                {myPlayer.jersey_number ? ` #${myPlayer.jersey_number}` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSwitchingPlayer(true)}
+                className="text-xs font-bold underline text-neutral-700 hover:text-neutral-950"
+              >
+                Switch player
+              </button>
+            </div>
+          ) : (
+            <select
+              aria-label="Pick your name from the squad"
+              value={myPlayerId}
+              onChange={(e) => handleSelectPlayer(e.target.value)}
+              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-3 text-sm font-semibold"
+            >
+              <option value="">-- Pick your name from the squad --</option>
+              {players.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.display_name} {p.jersey_number ? `#${p.jersey_number}` : ''}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         {requireJoinCode && (
@@ -287,7 +336,13 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
         </div>
 
         {message && (
-          <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-sm font-semibold text-emerald-900">
+          <div
+            className={`rounded-lg border px-4 py-2.5 text-sm font-semibold ${
+              isError
+                ? 'bg-red-50 border-red-300 text-red-900'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+            }`}
+          >
             {message}
           </div>
         )}
@@ -321,22 +376,62 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
           </div>
         </div>
 
-        {inList.length === 0 ? (
-          <p className="text-sm text-neutral-500">No players have RSVP&apos;d In yet.</p>
+        {loading ? (
+          <p className="text-sm text-neutral-500">Loading squad availability...</p>
         ) : (
-          <div className="flex flex-wrap gap-2">
-            {inList.map((r) => (
-              <span
-                key={r.player_id}
-                className="px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-950"
-              >
-                {r.display_name}
-                {selectedEvent?.event_type === 'training' && r.team_name
-                  ? ` · ${shortTeamLabel(r.team_name)}`
-                  : ''}
-                {r.note ? ` (${r.note})` : ''}
-              </span>
-            ))}
+          <div className="space-y-3">
+            {inList.length === 0 ? (
+              <p className="text-sm text-neutral-500">No players have RSVP&apos;d In yet.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {inList.map((r) => (
+                  <span
+                    key={r.player_id}
+                    className="px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-950"
+                  >
+                    {r.display_name}
+                    {selectedEvent?.event_type === 'training' && r.team_name
+                      ? ` · ${shortTeamLabel(r.team_name)}`
+                      : ''}
+                    {r.note ? ` (${r.note})` : ''}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {maybeList.length > 0 && (
+              <div className="pt-2 border-t border-neutral-100">
+                <div className="text-[11px] font-bold uppercase text-amber-800 mb-1.5">Maybe ({maybeList.length})</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {maybeList.map((r) => (
+                    <span
+                      key={r.player_id}
+                      className="px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 border border-amber-200 text-amber-950"
+                    >
+                      {r.display_name}
+                      {r.note ? ` (${r.note})` : ''}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {outList.length > 0 && (
+              <div className="pt-2 border-t border-neutral-100">
+                <div className="text-[11px] font-bold uppercase text-neutral-500 mb-1.5">Out ({outList.length})</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {outList.map((r) => (
+                    <span
+                      key={r.player_id}
+                      className="px-2.5 py-1 rounded-full text-xs font-medium bg-neutral-100 text-neutral-600"
+                    >
+                      {r.display_name}
+                      {r.note ? ` (${r.note})` : ''}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

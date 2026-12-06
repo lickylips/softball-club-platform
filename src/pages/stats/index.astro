@@ -3,12 +3,14 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { clubConfig } from '../../lib/clubConfig';
 
 const db = Astro.locals.runtime?.env?.DB;
-const selectedSeason = Astro.url.searchParams.get('season') || '';
+const seasonParam = Astro.url.searchParams.get('season');
 const selectedTeam = Astro.url.searchParams.get('team') || '';
+const qualParam = Astro.url.searchParams.get('qual') || 'qualified'; // 'qualified' | 'all'
 
 let seasons: Array<{ id: number; year: number; name: string }> = [];
 let clubTeams: Array<{ id: number; name: string }> = [];
-let battingRows: Array<{
+let selectedSeason = seasonParam ?? '';
+let allSeasonRows: Array<{
   season_year: number | null;
   team_name: string;
   display_name: string;
@@ -30,17 +32,22 @@ let battingRows: Array<{
 }> = [];
 
 if (db) {
-  const sRes = await db.prepare('SELECT id, year, name FROM seasons ORDER BY year DESC').all();
+  const [sRes, tRes, latestStatsSeason] = await Promise.all([
+    db.prepare('SELECT id, year, name FROM seasons ORDER BY year DESC').all(),
+    db.prepare('SELECT id, name FROM teams WHERE is_club_team = 1 ORDER BY name').all(),
+    db.prepare('SELECT season_id FROM v_player_season_stats ORDER BY season_year DESC LIMIT 1').first<{ season_id: number }>(),
+  ]);
   seasons = (sRes.results as typeof seasons) ?? [];
-
-  const tRes = await db
-    .prepare('SELECT id, name FROM teams WHERE is_club_team = 1 ORDER BY name')
-    .all();
   clubTeams = (tRes.results as typeof clubTeams) ?? [];
+
+  // Default to the latest season with recorded stats unless user explicitly chose "all"
+  if (seasonParam === null && latestStatsSeason?.season_id) {
+    selectedSeason = String(latestStatsSeason.season_id);
+  }
 
   const clauses: string[] = [];
   const binds: unknown[] = [];
-  if (selectedSeason) {
+  if (selectedSeason && selectedSeason !== 'all') {
     clauses.push('season_id = ?');
     binds.push(Number(selectedSeason));
   }
@@ -57,10 +64,15 @@ if (db) {
     ORDER BY season_year DESC, obp DESC, ab DESC
   `;
   const res = await db.prepare(sql).bind(...binds).all();
-  battingRows = (res.results as typeof battingRows) ?? [];
+  allSeasonRows = (res.results as typeof allSeasonRows) ?? [];
 }
 
-const pitchingRows = battingRows.filter((r) => r.ip > 0 || r.p_k > 0);
+const qualifiedCandidates = allSeasonRows.filter((r) => r.ab >= 10);
+const showQualified = qualParam === 'qualified' && qualifiedCandidates.length > 0;
+const battingRows = showQualified ? qualifiedCandidates : allSeasonRows;
+const pitchingRows = [...allSeasonRows]
+  .filter((r) => r.ip > 0 || r.p_k > 0)
+  .sort((a, b) => (b.ip - a.ip) || (b.p_k - a.p_k));
 ---
 
 <BaseLayout title={`Season Stats | ${clubConfig.club.name}`}>
@@ -77,10 +89,11 @@ const pitchingRows = battingRows.filter((r) => r.ip > 0 || r.p_k > 0);
     <form method="GET" class="flex flex-wrap gap-2">
       <select
         name="season"
+        aria-label="Filter by season"
         class="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
         onchange="this.form.submit()"
       >
-        <option value="">All Seasons</option>
+        <option value="all" selected={selectedSeason === 'all'}>All Seasons</option>
         {seasons.map((s) => (
           <option value={String(s.id)} selected={selectedSeason === String(s.id)}>
             {s.name}
@@ -89,6 +102,7 @@ const pitchingRows = battingRows.filter((r) => r.ip > 0 || r.p_k > 0);
       </select>
       <select
         name="team"
+        aria-label="Filter by team"
         class="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
         onchange="this.form.submit()"
       >
@@ -98,6 +112,15 @@ const pitchingRows = battingRows.filter((r) => r.ip > 0 || r.p_k > 0);
             {t.name}
           </option>
         ))}
+      </select>
+      <select
+        name="qual"
+        aria-label="Minimum at-bats filter"
+        class="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+        onchange="this.form.submit()"
+      >
+        <option value="qualified" selected={qualParam === 'qualified'}>Qualified (10+ AB)</option>
+        <option value="all" selected={qualParam === 'all'}>All Players</option>
       </select>
     </form>
   </div>
@@ -123,6 +146,7 @@ const pitchingRows = battingRows.filter((r) => r.ip > 0 || r.p_k > 0);
               <th class="sticky top-0 z-10 bg-neutral-100 border-b border-neutral-200 py-2.5 px-2 text-right">RBI</th>
               <th class="sticky top-0 z-10 bg-neutral-100 border-b border-neutral-200 py-2.5 px-2 text-right">HR</th>
               <th class="sticky top-0 z-10 bg-neutral-100 border-b border-neutral-200 py-2.5 px-2 text-right">BB</th>
+              <th class="sticky top-0 z-10 bg-neutral-100 border-b border-neutral-200 py-2.5 px-2 text-right">K</th>
               <th class="sticky top-0 z-10 bg-neutral-100 border-b border-neutral-200 py-2.5 px-2 text-right">AVG</th>
               <th class="sticky top-0 z-10 bg-neutral-100 border-b border-neutral-200 py-2.5 px-3 text-right">OBP</th>
             </tr>
@@ -147,6 +171,7 @@ const pitchingRows = battingRows.filter((r) => r.ip > 0 || r.p_k > 0);
                 <td class="border-b border-neutral-100 py-2 px-2 text-right">{row.rbi}</td>
                 <td class="border-b border-neutral-100 py-2 px-2 text-right">{row.hr}</td>
                 <td class="border-b border-neutral-100 py-2 px-2 text-right">{row.bb}</td>
+                <td class="border-b border-neutral-100 py-2 px-2 text-right">{row.k}</td>
                 <td class="border-b border-neutral-100 py-2 px-2 text-right font-mono font-bold">{Number(row.avg).toFixed(3)}</td>
                 <td class="border-b border-neutral-100 py-2 px-3 text-right font-mono font-bold" style="color: var(--club-primary);">
                   {Number(row.obp).toFixed(3)}

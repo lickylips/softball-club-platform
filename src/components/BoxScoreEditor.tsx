@@ -99,6 +99,18 @@ const EMPTY_OPP: OpponentTotals = {
   k: 0,
 };
 
+function sumInningsPitched(ips: number[]): number {
+  let totalOuts = 0;
+  for (const raw of ips) {
+    const val = Number(raw || 0);
+    if (val <= 0) continue;
+    const whole = Math.floor(val);
+    const partial = Math.round((val - whole) * 10);
+    totalOuts += whole * 3 + Math.min(2, Math.max(0, partial));
+  }
+  return Math.floor(totalOuts / 3) + (totalOuts % 3) / 10;
+}
+
 function emptyBoxRow(player_id: number, position = '', started_on_bench = 0): BoxRow {
   return {
     player_id,
@@ -344,7 +356,8 @@ export default function BoxScoreEditor({
     }
     const avg = t.ab > 0 ? (t.h / t.ab).toFixed(3) : '.000';
     const obp = t.ab + t.bb > 0 ? ((t.h + t.bb) / (t.ab + t.bb)).toFixed(3) : '.000';
-    return { ...t, ipFormatted: Number(t.ip.toFixed(1)), avg, obp };
+    const ipFormatted = sumInningsPitched(rows.map((r) => Number(r.ip || 0)));
+    return { ...t, ipFormatted, avg, obp };
   }, [rows]);
 
   const oppAvg = oppTotals.ab > 0 ? (oppTotals.h / oppTotals.ab).toFixed(3) : '.000';
@@ -515,7 +528,7 @@ export default function BoxScoreEditor({
             <table className="w-full text-xs text-left">
               <thead>
                 <tr className="border-b border-neutral-200 uppercase text-neutral-500">
-                  <th className="py-2 pr-2">Player</th>
+                  <th className="py-2 pr-2 sticky left-0 z-10 bg-white">Player</th>
                   <th className="py-2 pr-2">Pos</th>
                   <th className="py-2 pr-2" title="Started on Bench">Sub</th>
                   <th className="py-2 pr-1">AB</th>
@@ -547,7 +560,7 @@ export default function BoxScoreEditor({
                 ) : (
                   rows.map((row, idx) => (
                     <tr key={idx} className="hover:bg-neutral-50/70">
-                      <td className="py-1.5 pr-2">
+                      <td className="py-1.5 pr-2 sticky left-0 z-10 bg-white">
                         <select
                           value={row.player_id}
                           onChange={(e) => updateRow(idx, 'player_id', Number(e.target.value))}

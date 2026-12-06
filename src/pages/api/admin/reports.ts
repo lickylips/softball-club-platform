@@ -53,7 +53,12 @@ export const POST: APIRoute = async ({ locals, request }) => {
     });
   }
 
-  const slug = slugify(body.title);
+  let slug = slugify(body.title);
+  const existingSlug = await db.prepare('SELECT id FROM match_reports WHERE slug = ?1 LIMIT 1').bind(slug).first();
+  if (existingSlug) {
+    slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+  }
+
   const res = await db
     .prepare(
       `INSERT INTO match_reports (event_id, slug, title, published_at, summary, body_markdown, author)
@@ -72,6 +77,21 @@ export const POST: APIRoute = async ({ locals, request }) => {
 
   return new Response(JSON.stringify({ ok: true, id: res.meta.last_row_id, slug }), {
     status: 201,
+    headers: { 'Content-Type': 'application/json' },
+  });
+};
+
+export const DELETE: APIRoute = async ({ locals, request }) => {
+  const db = locals.runtime?.env?.DB;
+  if (!db) return new Response(JSON.stringify({ error: 'DB unbound' }), { status: 500 });
+
+  const body = (await request.json()) as { id?: number };
+  if (!body.id) {
+    return new Response(JSON.stringify({ error: 'id is required' }), { status: 400 });
+  }
+
+  await db.prepare('DELETE FROM match_reports WHERE id = ?1').bind(body.id).run();
+  return new Response(JSON.stringify({ ok: true }), {
     headers: { 'Content-Type': 'application/json' },
   });
 };

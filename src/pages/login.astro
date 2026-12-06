@@ -12,10 +12,10 @@ const hasGithub = Boolean(env?.GITHUB_CLIENT_ID);
 <BaseLayout title={`Sign In | ${clubConfig.club.name}`}>
   <div class="max-w-md mx-auto bg-white rounded-xl shadow-sm border border-neutral-200 p-8">
     <h1 class="club-heading text-3xl font-bold mb-2" style="color: var(--club-primary);">
-      Captain &amp; Admin Sign In
+      Club Member Sign In
     </h1>
     <p class="text-sm text-neutral-600 mb-6">
-      Sign in with an approved club captain or admin account.
+      Sign in with your approved Google or GitHub account to access Player RSVP defaults, Live Scorekeeper, Captain Hub, or Admin tools.
     </p>
 
     {error && (

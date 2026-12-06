@@ -54,7 +54,7 @@ if (!report) {
       )}
       <div class="p-6 sm:p-8">
         <div class="text-xs text-neutral-500 mb-2">
-          {new Date(report.published_at).toLocaleDateString([], { dateStyle: 'full' })}
+          {new Date(report.published_at).toLocaleDateString('en-IE', { dateStyle: 'full' })}
           {report.author ? ` · By ${report.author}` : ''}
         </div>
         <h1 class="club-heading text-3xl sm:text-4xl font-extrabold mb-4" style="color: var(--club-primary);">

@@ -27,6 +27,26 @@ export const POST: APIRoute = async ({ locals, request }) => {
     });
   }
 
+  const ALLOWED_IMAGE_TYPES = new Set([
+    'image/png',
+    'image/jpeg',
+    'image/jpg',
+    'image/webp',
+    'image/gif',
+    'image/avif',
+  ]);
+  const ALLOWED_EXT = /\.(png|jpe?g|webp|gif|avif)$/i;
+
+  if (!ALLOWED_IMAGE_TYPES.has((file.type || '').toLowerCase()) || !ALLOWED_EXT.test(file.name)) {
+    return new Response(
+      JSON.stringify({ error: 'Only PNG, JPG, WebP, GIF, or AVIF image files are allowed.' }),
+      {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+  }
+
   const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, '_');
   const key = `${folder}/${Date.now()}-${safeName}`;
   await bucket.put(key, await file.arrayBuffer(), {

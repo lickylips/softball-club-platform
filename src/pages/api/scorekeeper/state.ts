@@ -181,6 +181,20 @@ export const POST: APIRoute = async ({ locals, request }) => {
     }
 
     if (teamId) {
+      // Preserve manually entered pitching stats (ip, p_k, p_bb) if box_scores already exist
+      const existingPitchRes = await db
+        .prepare('SELECT player_id, ip, p_k, p_bb FROM box_scores WHERE event_id = ?1 AND team_id = ?2')
+        .bind(body.event_id, teamId)
+        .all();
+      const pitchMap = new Map<number, { ip: number; p_k: number; p_bb: number }>();
+      for (const r of (existingPitchRes.results as Array<{ player_id: number; ip: number; p_k: number; p_bb: number }>) ?? []) {
+        pitchMap.set(Number(r.player_id), {
+          ip: Number(r.ip || 0),
+          p_k: Number(r.p_k || 0),
+          p_bb: Number(r.p_bb || 0),
+        });
+      }
+
       stmts.push(
         db
           .prepare('DELETE FROM box_scores WHERE event_id = ?1 AND team_id = ?2')
@@ -188,6 +202,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
       );
       for (const row of replayed.ourBoxRows) {
         if (!row.player_id || row.player_id < 0) continue;
+        const prevPitch = pitchMap.get(row.player_id);
         stmts.push(
           db
             .prepare(
@@ -213,9 +228,9 @@ export const POST: APIRoute = async ({ locals, request }) => {
               row.hr,
               row.bb,
               row.k,
-              row.ip,
-              row.p_k,
-              row.p_bb
+              prevPitch && prevPitch.ip > 0 ? prevPitch.ip : row.ip,
+              prevPitch && prevPitch.p_k > 0 ? prevPitch.p_k : row.p_k,
+              prevPitch && prevPitch.p_bb > 0 ? prevPitch.p_bb : row.p_bb
             )
         );
       }
@@ -269,4 +284,19 @@ export const POST: APIRoute = async ({ locals, request }) => {
     }),
     { headers: { 'Content-Type': 'application/json' } }
   );
+};
+
+export const DELETE: APIRoute = async ({ locals, url }) => {
+  const db = locals.runtime?.env?.DB;
+  if (!db) return new Response(JSON.stringify({ error: 'DB unbound' }), { status: 500 });
+
+  const eventId = Number(url.searchParams.get('event_id'));
+  if (!eventId) {
+    return new Response(JSON.stringify({ error: 'event_id required' }), { status: 400 });
+  }
+
+  await db.prepare('DELETE FROM game_scorecards WHERE event_id = ?1').bind(eventId).run();
+  return new Response(JSON.stringify({ ok: true }), {
+    headers: { 'Content-Type': 'application/json' },
+  });
 };

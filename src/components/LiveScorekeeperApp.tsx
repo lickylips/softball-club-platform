@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Cloud,
@@ -8,6 +8,7 @@ import {
   RefreshCw,
   RotateCcw,
   SkipForward,
+  Trash2,
   UserPlus,
   Users,
   Zap,
@@ -70,6 +71,17 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
   const [lastUpdatedBy, setLastUpdatedBy] = useState('');
   const [notice, setNotice] = useState('');
   const [finishing, setFinishing] = useState(false);
+  const [savedLineupSlots, setSavedLineupSlots] = useState<
+    Array<{
+      player_id: number;
+      display_name: string;
+      jersey_number: string;
+      ball_size: string;
+      role: string;
+      fielding_position: string;
+    }>
+  >([]);
+  const lastTapRef = useRef(0);
 
   // Quick sub modal state
   const [showSubBox, setShowSubBox] = useState(false);
@@ -97,6 +109,7 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
       const loadedEvents: ScorekeeperEvent[] = data.events || [];
       setEvents(loadedEvents);
       setPlayers(data.players || []);
+      setSavedLineupSlots(data.savedLineup || []);
 
       const activeId = evId || (data.selectedEventId ? String(data.selectedEventId) : '');
       if (!evId && activeId) setSelectedEventId(activeId);
@@ -217,6 +230,9 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
 
   const recordPA = (outcome: PlayOutcome) => {
     if (!state || !replayed) return;
+    const now = Date.now();
+    if (now - lastTapRef.current < 250) return;
+    lastTapRef.current = now;
     const isUs = replayed.battingSide === 'us';
     const lineupArr = isUs ? replayed.activeOurLineup : state.oppLineup;
     if (lineupArr.length === 0) {
@@ -244,6 +260,9 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
     creditRbi = false
   ) => {
     if (!state || !replayed) return;
+    const now = Date.now();
+    if (now - lastTapRef.current < 250) return;
+    lastTapRef.current = now;
     const runner = replayed.bases[fromBase - 1];
     if (!runner) return;
     const play: PlayEvent = {
@@ -321,6 +340,66 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
       ...state,
       oppLineup: [...state.oppLineup, { player_id: -n, display_name: `Player ${n}`, position: '' }],
     });
+  };
+
+  const removeOppBatter = () => {
+    if (!state || state.oppLineup.length <= 9) return;
+    commitState({
+      ...state,
+      oppLineup: state.oppLineup.slice(0, -1),
+    });
+  };
+
+  const reimportCaptainLineup = () => {
+    if (!state) return;
+    if (savedLineupSlots.length === 0) {
+      flash('No saved lineup found in Captain Hub for this fixture.');
+      return;
+    }
+    if (
+      state.plays.length > 0 &&
+      !window.confirm('Replace the starting lineup with the latest saved Captain Hub lineup?')
+    ) {
+      return;
+    }
+    const starters: ScorecardBatter[] = savedLineupSlots
+      .filter((s) => s.role !== 'bench')
+      .map((s) => ({
+        player_id: s.player_id,
+        display_name: s.display_name,
+        jersey_number: s.jersey_number || '',
+        ball_size: s.ball_size || '',
+        position: s.fielding_position || (s.role === 'eh' ? 'EH' : ''),
+        started_on_bench: 0,
+      }));
+    const bench: ScorecardBatter[] = savedLineupSlots
+      .filter((s) => s.role === 'bench')
+      .map((s) => ({
+        player_id: s.player_id,
+        display_name: s.display_name,
+        jersey_number: s.jersey_number || '',
+        ball_size: s.ball_size || '',
+        position: '',
+        started_on_bench: 1,
+      }));
+    commitState({ ...state, ourLineup: starters, ourBench: bench });
+    flash(`Re-imported ${starters.length} starter(s) and ${bench.length} sub(s) from Captain Hub.`);
+  };
+
+  const handleResetGame = async () => {
+    if (!state || !selectedEvent) return;
+    const confirmed = window.confirm(
+      `Reset the live scorecard for "${selectedEvent.title}"?\n\nThis clears all recorded plays from this device and the live scorecard table (existing published box scores are untouched until you finish a new game).`
+    );
+    if (!confirmed) return;
+    try {
+      localStorage.removeItem(`${STORAGE_PREFIX}${selectedEvent.id}`);
+    } catch {
+      // ignore
+    }
+    await fetch(`/api/scorekeeper/state?event_id=${selectedEvent.id}`, { method: 'DELETE' });
+    await loadGame(String(selectedEvent.id), true);
+    flash('Scorecard reset to inning 1.');
   };
 
   const addOurBatter = (playerId: number) => {
@@ -966,6 +1045,7 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
                 teamLabel={sheetSide === 'us' ? ourTeamName : oppTeamName}
                 subtitle={`${selectedEvent?.start_time.slice(0, 10) || ''} · ${selectedEvent?.title || ''}`}
                 lineup={sheetSide === 'us' ? replayed.activeOurLineup : state.oppLineup}
+                initialLineup={sheetSide === 'us' ? state.ourLineup : undefined}
                 cells={sheetSide === 'us' ? replayed.ourCells : replayed.oppCells}
                 maxInning={replayed.maxInning}
                 inningRuns={sheetSide === 'us' ? replayed.ourInningRuns : replayed.oppInningRuns}
@@ -980,25 +1060,43 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
           {view === 'lineups' && (
             <div className="grid gap-6 md:grid-cols-2">
               <div className="bg-white rounded-xl border border-neutral-200 p-5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="club-heading text-lg font-bold" style={{ color: 'var(--club-primary)' }}>
                     {ourTeamName} Lineup ({replayed.activeOurLineup.length})
                   </h3>
-                  <select
-                    defaultValue=""
-                    onChange={(e) => {
-                      addOurBatter(Number(e.target.value));
-                      e.target.value = '';
-                    }}
-                    className="rounded border border-neutral-300 px-2 py-1 text-xs font-semibold"
-                  >
-                    <option value="">+ Add batter...</option>
-                    {players.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.display_name}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {savedLineupSlots.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={reimportCaptainLineup}
+                        className="px-2.5 py-1 rounded border border-neutral-300 text-xs font-bold hover:bg-neutral-50"
+                      >
+                        Re-import Lineup
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleResetGame}
+                      className="px-2.5 py-1 rounded border border-red-200 text-xs font-bold text-red-700 hover:bg-red-50 inline-flex items-center gap-1"
+                    >
+                      <Trash2 size={12} /> Reset Game
+                    </button>
+                    <select
+                      defaultValue=""
+                      onChange={(e) => {
+                        addOurBatter(Number(e.target.value));
+                        e.target.value = '';
+                      }}
+                      className="rounded border border-neutral-300 px-2 py-1 text-xs font-semibold"
+                    >
+                      <option value="">+ Add batter...</option>
+                      {players.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.display_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
                 {replayed.activeOurLineup.length === 0 ? (
                   <p className="text-xs text-neutral-500">
@@ -1029,13 +1127,24 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
                       Leave as Player 1, 2... or tap any name to type their real name.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={addOppBatter}
-                    className="px-2.5 py-1.5 rounded-lg border border-neutral-300 text-xs font-bold hover:bg-neutral-50"
-                  >
-                    + Add Batter
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={state.oppLineup.length <= 9}
+                      onClick={removeOppBatter}
+                      title="Remove last opponent batter (down to 9 for shorthanded teams)"
+                      className="px-2.5 py-1.5 rounded-lg border border-neutral-300 text-xs font-bold hover:bg-neutral-50 disabled:opacity-40"
+                    >
+                      - Remove
+                    </button>
+                    <button
+                      type="button"
+                      onClick={addOppBatter}
+                      className="px-2.5 py-1.5 rounded-lg border border-neutral-300 text-xs font-bold hover:bg-neutral-50"
+                    >
+                      + Add Batter
+                    </button>
+                  </div>
                 </div>
                 <ol className="space-y-1.5">
                   {state.oppLineup.map((b, i) => (

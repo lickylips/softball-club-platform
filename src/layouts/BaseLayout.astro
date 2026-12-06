@@ -1,20 +1,29 @@
 ---
 import '../styles/global.css';
 import { clubConfig, getThemeCssVars } from '../lib/clubConfig';
+import { canAccessAdmin, canAccessCaptain } from '../lib/auth';
 
 interface Props {
   title?: string;
   description?: string;
+  ogImage?: string;
 }
 
 const {
   title = clubConfig.club.name,
   description = clubConfig.club.tagline,
+  ogImage = clubConfig.club.heroImage || clubConfig.club.logoPath,
 } = Astro.props;
 
 const user = Astro.locals.user;
+const showAdmin = canAccessAdmin(user?.role);
+const showCaptain = canAccessCaptain(user?.role);
+const showScorekeeper = Boolean(user);
+
 const themeVars = getThemeCssVars();
 const currentPath = Astro.url.pathname;
+const origin = Astro.url.origin;
+const fullOgImage = ogImage?.startsWith('http') ? ogImage : `${origin}${ogImage}`;
 
 const navLinks = [
   { href: '/fixtures', label: 'Fixtures & Reports' },
@@ -36,38 +45,54 @@ const navLinks = [
     <meta name="description" content={description} />
     <meta name="theme-color" content={clubConfig.theme.primary} />
     <meta name="apple-mobile-web-app-title" content={clubConfig.club.shortName} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={fullOgImage} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="manifest" href="/manifest.webmanifest?v=2" />
     <link rel="icon" type="image/png" href={clubConfig.club.logoPath} />
     <link rel="apple-touch-icon" href={clubConfig.club.logoPath} />
     <title>{title}</title>
   </head>
   <body class="min-h-screen flex flex-col bg-neutral-50 text-neutral-900 print:bg-white">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-white focus:text-neutral-900 focus:font-bold focus:shadow-lg"
+    >
+      Skip to content
+    </a>
+
     <header
       class="print:hidden sticky top-0 z-50 text-white shadow-md border-b-4"
       style="background-color: var(--club-dark); border-color: var(--club-accent);"
     >
-      <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <a href="/" class="flex items-center gap-3 shrink-0">
+      <div class="max-w-6xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+        <a href="/" class="flex items-center gap-2.5 shrink-0">
           <img
             src={clubConfig.club.logoPath}
             alt={clubConfig.club.name}
-            class="w-10 h-10 rounded-full bg-white p-0.5 object-contain"
+            class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white p-0.5 object-contain"
           />
           <div>
-            <div class="club-heading text-xl font-bold leading-none">
+            <div class="club-heading text-base sm:text-xl font-bold leading-tight tracking-wide">
               {clubConfig.club.shortName}
             </div>
-            <div class="text-xs opacity-85 hidden sm:block" style="color: var(--club-tint);">
-              {clubConfig.club.tagline}
-            </div>
+            <div class="text-[11px] opacity-80 hidden sm:block">{clubConfig.club.tagline}</div>
           </div>
         </a>
 
-        <nav class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-semibold">
+        {/* Desktop Nav */}
+        <nav aria-label="Main navigation" class="hidden lg:flex items-center gap-4 text-sm font-medium">
           {navLinks.map((link) => (
             <a
               href={link.href}
-              class={`hover:underline ${currentPath === link.href || (link.href !== '/' && currentPath.startsWith(`${link.href}/`)) ? 'underline decoration-2' : 'opacity-90'}`}
+              class={`hover:underline whitespace-nowrap ${currentPath === link.href || (link.href !== '/' && currentPath.startsWith(`${link.href}/`)) ? 'underline decoration-2' : 'opacity-90'}`}
               style={currentPath.startsWith(link.href) ? 'text-decoration-color: var(--club-accent);' : ''}
             >
               {link.label}
@@ -84,15 +109,21 @@ const navLinks = [
               {clubConfig.club.shopLabel}
             </a>
           )}
-          <a href="/scorekeeper" class="text-xs px-2.5 py-1.5 rounded border border-white/30 hover:bg-white/10">
-            Scorekeeper
-          </a>
-          <a href="/captain" class="text-xs px-2.5 py-1.5 rounded border border-white/30 hover:bg-white/10">
-            Captain
-          </a>
-          <a href="/admin" class="text-xs px-2.5 py-1.5 rounded border border-white/30 hover:bg-white/10">
-            Admin
-          </a>
+          {showScorekeeper && (
+            <a href="/scorekeeper" class="text-xs px-2.5 py-1.5 rounded border border-white/30 hover:bg-white/10">
+              Scorekeeper
+            </a>
+          )}
+          {showCaptain && (
+            <a href="/captain" class="text-xs px-2.5 py-1.5 rounded border border-white/30 hover:bg-white/10">
+              Captain
+            </a>
+          )}
+          {showAdmin && (
+            <a href="/admin" class="text-xs px-2.5 py-1.5 rounded border border-white/30 hover:bg-white/10">
+              Admin
+            </a>
+          )}
           {user ? (
             <form method="POST" action="/api/auth/logout">
               <button type="submit" class="text-xs underline opacity-85 hover:opacity-100">
@@ -100,15 +131,98 @@ const navLinks = [
               </button>
             </form>
           ) : (
-            <a href="/login" class="text-xs underline opacity-85 hover:opacity-100">
+            <a href="/login" class="text-xs px-2.5 py-1.5 rounded border border-white/30 hover:bg-white/10">
               Sign in
             </a>
           )}
         </nav>
+
+        {/* Mobile Quick Actions + Menu Button */}
+        <div class="flex lg:hidden items-center gap-2">
+          <a
+            href="/rsvp"
+            class="px-3 py-1.5 rounded-lg text-xs font-extrabold text-neutral-900"
+            style="background-color: var(--club-accent);"
+          >
+            RSVP
+          </a>
+          <button
+            id="mobile-menu-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="mobile-nav-drawer"
+            aria-label="Toggle navigation menu"
+            class="p-2 rounded-lg border border-white/30 hover:bg-white/10 text-white"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+        </div>
       </div>
+
+      {/* Collapsible Mobile Nav Drawer */}
+      <nav
+        id="mobile-nav-drawer"
+        aria-label="Mobile navigation"
+        class="hidden lg:hidden border-t border-white/15 px-4 pb-4 pt-2 space-y-1 text-sm"
+      >
+        <div class="grid grid-cols-2 gap-1.5">
+          {navLinks.map((link) => (
+            <a
+              href={link.href}
+              class="px-3 py-2.5 rounded-lg hover:bg-white/10 font-semibold"
+            >
+              {link.label}
+            </a>
+          ))}
+        </div>
+        <div class="pt-2 mt-2 border-t border-white/15 flex flex-wrap items-center gap-2">
+          {showScorekeeper && (
+            <a href="/scorekeeper" class="text-xs px-3 py-2 rounded-lg border border-white/30 font-bold">
+              Scorekeeper
+            </a>
+          )}
+          {showCaptain && (
+            <a href="/captain" class="text-xs px-3 py-2 rounded-lg border border-white/30 font-bold">
+              Captain Hub
+            </a>
+          )}
+          {showAdmin && (
+            <a href="/admin" class="text-xs px-3 py-2 rounded-lg border border-white/30 font-bold">
+              Admin
+            </a>
+          )}
+          {user ? (
+            <form method="POST" action="/api/auth/logout" class="ml-auto">
+              <button type="submit" class="text-xs underline px-2 py-2 opacity-90">
+                Sign out ({user.email})
+              </button>
+            </form>
+          ) : (
+            <a href="/login" class="text-xs px-3 py-2 rounded-lg border border-white/30 font-bold ml-auto">
+              Member Sign In
+            </a>
+          )}
+        </div>
+      </nav>
     </header>
 
-    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-8 print:p-0 print:max-w-none">
+    <script is:inline>
+      const btn = document.getElementById('mobile-menu-toggle');
+      const drawer = document.getElementById('mobile-nav-drawer');
+      if (btn && drawer) {
+        btn.addEventListener('click', () => {
+          const isOpen = !drawer.classList.contains('hidden');
+          drawer.classList.toggle('hidden');
+          btn.setAttribute('aria-expanded', String(!isOpen));
+        });
+      }
+    </script>
+
+    <main id="main-content" class="flex-1 max-w-6xl w-full mx-auto px-4 py-8 print:p-0 print:max-w-none">
       <slot />
     </main>
 
@@ -123,18 +237,11 @@ const navLinks = [
         </div>
         <div class="flex flex-wrap items-center gap-4 text-xs">
           <a href="/about" class="hover:underline">About Us</a>
-          <a href="/constitution" class="hover:underline">Constitution</a>
           <a href="/what-is-softball" class="hover:underline">What is Softball?</a>
-          <a href="/child-safeguarding-statement" class="hover:underline">Safeguarding</a>
-          <a href="/privacy-policy" class="hover:underline">Privacy Policy</a>
           <a href="/join-us" class="hover:underline">Join Us</a>
-          <a
-            href="https://github.com/lickylips/softball-club-platform"
-            class="underline"
-            style="color: var(--club-tint);"
-          >
-            softball-club-platform (MIT)
-          </a>
+          <a href="/rsvp" class="hover:underline">Player RSVP</a>
+          <a href="/login" class="hover:underline">Club Portal</a>
+          <a href="/api/calendar.ics" class="hover:underline">iCal Feed</a>
         </div>
       </div>
     </footer>
