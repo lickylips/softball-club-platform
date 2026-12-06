@@ -1,0 +1,16 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import LiveScorekeeperApp from '../components/LiveScorekeeperApp';
+import { clubConfig } from '../lib/clubConfig';
+
+const user = Astro.locals.user;
+const initialEventId = Astro.url.searchParams.get('event') || '';
+---
+
+<BaseLayout title={`Live Scorekeeper | ${clubConfig.club.name}`}>
+  <LiveScorekeeperApp
+    client:load
+    initialEventId={initialEventId}
+    userEmail={user?.email || ''}
+  />
+</BaseLayout>

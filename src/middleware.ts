@@ -29,8 +29,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isUsersApi = matchesPrefix(pathname, ['/api/admin/users']);
   const isAdminArea = matchesPrefix(pathname, ['/admin', '/api/admin']);
   const isCaptainArea = matchesPrefix(pathname, ['/captain', '/api/captain']);
+  const isScorekeeperArea = matchesPrefix(pathname, ['/scorekeeper', '/api/scorekeeper']);
 
-  if (!isUsersApi && !isAdminArea && !isCaptainArea) {
+  if (!isUsersApi && !isAdminArea && !isCaptainArea && !isScorekeeperArea) {
     return next();
   }
 

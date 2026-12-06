@@ -62,6 +62,19 @@ let opponentBoxScore: {
   k: number;
 } | null = null;
 
+let liveScorecard: {
+  status: string;
+  current_inning: number;
+  current_half: string;
+  outs: number;
+  runs_for: number;
+  runs_against: number;
+  hits_for: number;
+  hits_against: number;
+  inning_scores_json: string;
+  updated_at: string;
+} | null = null;
+
 let linkedReport: {
   slug: string;
   title: string;
@@ -130,6 +143,15 @@ if (db && slug) {
       .bind(event.id)
       .first();
 
+    liveScorecard = await db
+      .prepare(
+        `SELECT status, current_inning, current_half, outs, runs_for, runs_against,
+                hits_for, hits_against, inning_scores_json, updated_at
+         FROM game_scorecards WHERE event_id = ?1 LIMIT 1`
+      )
+      .bind(event.id)
+      .first();
+
     linkedReport = await db
       .prepare(
         'SELECT slug, title, published_at, body_markdown, featured_image_url, author FROM match_reports WHERE event_id = ?1 LIMIT 1'
@@ -160,6 +182,15 @@ if (!event) {
 }
 
 const pitchers = boxScores.filter((b) => b.ip > 0 || b.p_k > 0);
+let parsedInnings: { isHome?: boolean; our?: Record<string, number>; opp?: Record<string, number>; maxInning?: number } | null = null;
+if (liveScorecard?.inning_scores_json) {
+  try {
+    parsedInnings = JSON.parse(liveScorecard.inning_scores_json);
+  } catch {
+    parsedInnings = null;
+  }
+}
+const lineInnings = Array.from({ length: Math.max(7, parsedInnings?.maxInning || 7) }, (_, i) => i + 1);
 const hasHitBreakdown = boxScores.some((b) => (b.singles || 0) > 0 || (b.doubles || 0) > 0 || (b.triples || 0) > 0);
 const boxTotals = boxScores.reduce(
   (acc, b) => ({
@@ -307,6 +338,95 @@ for (const g of headToHead) {
           </div>
         )}
       </div>
+
+      {liveScorecard && parsedInnings && (
+        <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+              {liveScorecard.status === 'in_progress' ? (
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-600 text-white text-xs font-extrabold uppercase">
+                  <span class="w-2 h-2 rounded-full bg-white animate-pulse" /> LIVE
+                </span>
+              ) : (
+                <span class="px-2.5 py-0.5 rounded-full bg-neutral-900 text-white text-xs font-extrabold uppercase">
+                  FINAL LINE SCORE
+                </span>
+              )}
+              <span class="text-sm font-bold text-neutral-700">
+                {liveScorecard.status === 'in_progress'
+                  ? `${liveScorecard.current_half === 'top' ? 'Top' : 'Bottom'} ${liveScorecard.current_inning} · ${liveScorecard.outs} Out${liveScorecard.outs === 1 ? '' : 's'}`
+                  : 'Inning-by-Inning Breakdown'}
+              </span>
+            </div>
+            <a
+              href={`/scorekeeper?event=${event.id}`}
+              class="text-xs font-bold underline"
+              style="color: var(--club-primary);"
+            >
+              Open Live Scorekeeper ↗
+            </a>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-center border-collapse">
+              <thead>
+                <tr class="border-b border-neutral-200 text-xs uppercase text-neutral-500">
+                  <th class="py-1.5 px-2 text-left">Team</th>
+                  {lineInnings.map((inn) => (
+                    <th class="py-1.5 px-2 w-9">{inn}</th>
+                  ))}
+                  <th class="py-1.5 px-2 font-black text-neutral-900 bg-neutral-100">R</th>
+                  <th class="py-1.5 px-2 font-bold text-neutral-700 bg-neutral-50">H</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-neutral-100 font-semibold">
+                {parsedInnings.isHome ? (
+                  <>
+                    <tr>
+                      <td class="py-2 px-2 text-left">{event.opponent_name || 'Opponent'}</td>
+                      {lineInnings.map((inn) => (
+                        <td class="py-2 px-2">{parsedInnings?.opp?.[String(inn)] ?? '-'}</td>
+                      ))}
+                      <td class="py-2 px-2 font-black bg-neutral-100">{liveScorecard.runs_against}</td>
+                      <td class="py-2 px-2 bg-neutral-50">{liveScorecard.hits_against}</td>
+                    </tr>
+                    <tr>
+                      <td class="py-2 px-2 text-left font-bold" style="color: var(--club-primary);">
+                        {event.team_name || clubConfig.club.shortName}
+                      </td>
+                      {lineInnings.map((inn) => (
+                        <td class="py-2 px-2">{parsedInnings?.our?.[String(inn)] ?? '-'}</td>
+                      ))}
+                      <td class="py-2 px-2 font-black bg-neutral-100">{liveScorecard.runs_for}</td>
+                      <td class="py-2 px-2 bg-neutral-50">{liveScorecard.hits_for}</td>
+                    </tr>
+                  </>
+                ) : (
+                  <>
+                    <tr>
+                      <td class="py-2 px-2 text-left font-bold" style="color: var(--club-primary);">
+                        {event.team_name || clubConfig.club.shortName}
+                      </td>
+                      {lineInnings.map((inn) => (
+                        <td class="py-2 px-2">{parsedInnings?.our?.[String(inn)] ?? '-'}</td>
+                      ))}
+                      <td class="py-2 px-2 font-black bg-neutral-100">{liveScorecard.runs_for}</td>
+                      <td class="py-2 px-2 bg-neutral-50">{liveScorecard.hits_for}</td>
+                    </tr>
+                    <tr>
+                      <td class="py-2 px-2 text-left">{event.opponent_name || 'Opponent'}</td>
+                      {lineInnings.map((inn) => (
+                        <td class="py-2 px-2">{parsedInnings?.opp?.[String(inn)] ?? '-'}</td>
+                      ))}
+                      <td class="py-2 px-2 font-black bg-neutral-100">{liveScorecard.runs_against}</td>
+                      <td class="py-2 px-2 bg-neutral-50">{liveScorecard.hits_against}</td>
+                    </tr>
+                  </>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {mapLinks.embedUrl && (
         <section class="bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-3">

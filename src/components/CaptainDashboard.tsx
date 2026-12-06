@@ -509,12 +509,23 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
           </select>
         </div>
         {selectedEventId && (
-          <a
-            href={`/rsvp?event=${selectedEventId}`}
-            className="touch-target px-4 py-2 rounded-lg border border-neutral-300 text-xs font-bold inline-flex items-center justify-center hover:bg-neutral-50"
-          >
-            Open Player RSVP Link
-          </a>
+          <div className="flex flex-wrap gap-2">
+            {tab !== 'training' && (
+              <a
+                href={`/scorekeeper?event=${selectedEventId}`}
+                className="touch-target px-4 py-2 rounded-lg text-white text-xs font-bold inline-flex items-center justify-center hover:opacity-90"
+                style={{ backgroundColor: 'var(--club-primary)' }}
+              >
+                Open Live Scorekeeper
+              </a>
+            )}
+            <a
+              href={`/rsvp?event=${selectedEventId}`}
+              className="touch-target px-4 py-2 rounded-lg border border-neutral-300 text-xs font-bold inline-flex items-center justify-center hover:bg-neutral-50"
+            >
+              Open Player RSVP Link
+            </a>
+          </div>
         )}
       </div>
 
