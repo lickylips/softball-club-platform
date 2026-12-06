@@ -89,7 +89,7 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
     setRsvps(data.rsvps || []);
     setPublishedLineup(data.publishedLineup || null);
     setRequireJoinCode(Boolean(data.requireJoinCode));
-    if (data.signedInPlayerId && !localStorage.getItem(STORAGE_PLAYER_KEY)) {
+    if (data.signedInPlayerId && !evId) {
       setMyPlayerId(String(data.signedInPlayerId));
     }
   };
