@@ -54,23 +54,48 @@ export async function resolveUserRole(
     return 'admin';
   }
 
-  // Check D1 admin_users allowlist
-  const row = await db
+  // Check D1 admin_users allowlist (external / non-player accounts)
+  const adminRow = await db
     .prepare('SELECT role FROM admin_users WHERE LOWER(email) = ?1')
     .bind(normalized)
     .first<{ role: UserRole }>();
 
-  if (row?.role) {
-    return row.role;
+  // Check players roster access & committee role
+  const playerRow = await db
+    .prepare(
+      `SELECT is_admin, is_captain, is_player_access, committee_position
+       FROM players
+       WHERE LOWER(TRIM(COALESCE(email, ''))) = ?1
+       LIMIT 1`
+    )
+    .bind(normalized)
+    .first<{
+      is_admin: number;
+      is_captain: number;
+      is_player_access: number;
+      committee_position: string;
+    }>();
+
+  const rank: Record<UserRole, number> = {
+    player: 1,
+    captain: 2,
+    committee: 3,
+    admin: 4,
+  };
+
+  let bestRole: UserRole | null = adminRow?.role ?? null;
+  const consider = (r: UserRole) => {
+    if (!bestRole || rank[r] > rank[bestRole]) bestRole = r;
+  };
+
+  if (playerRow) {
+    if (playerRow.is_admin === 1) consider('admin');
+    else if ((playerRow.committee_position || '').trim() !== '') consider('committee');
+    else if (playerRow.is_captain === 1) consider('captain');
+    else if (playerRow.is_player_access === 1) consider('player');
   }
 
-  // Fall back to players table: any player with a matching email can sign in with 'player' role
-  const playerRow = await db
-    .prepare("SELECT id FROM players WHERE LOWER(TRIM(COALESCE(email, ''))) = ?1 LIMIT 1")
-    .bind(normalized)
-    .first<{ id: number }>();
-
-  return playerRow ? 'player' : null;
+  return bestRole;
 }
 
 export async function createSession(

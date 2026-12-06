@@ -43,6 +43,10 @@ interface Player {
   photo_url?: string;
   awards?: string;
   email?: string;
+  is_admin?: number;
+  is_captain?: number;
+  is_player_access?: number;
+  committee_position?: string;
   is_active: number;
   hide_stats?: number;
   hide_games?: number;
@@ -186,6 +190,10 @@ export default function AdminDashboard({
   const [plHideStats, setPlHideStats] = useState(false);
   const [plHideGames, setPlHideGames] = useState(false);
   const [plHideBio, setPlHideBio] = useState(false);
+  const [plIsAdmin, setPlIsAdmin] = useState(false);
+  const [plIsCaptain, setPlIsCaptain] = useState(false);
+  const [plIsPlayerAccess, setPlIsPlayerAccess] = useState(true);
+  const [plCommitteePos, setPlCommitteePos] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   // Quick Add Season Year
@@ -506,6 +514,10 @@ export default function AdminDashboard({
     setPlHideStats(false);
     setPlHideGames(false);
     setPlHideBio(false);
+    setPlIsAdmin(false);
+    setPlIsCaptain(false);
+    setPlIsPlayerAccess(true);
+    setPlCommitteePos('');
   };
 
   const startEditPlayer = (p: Player) => {
@@ -525,6 +537,10 @@ export default function AdminDashboard({
     setPlHideStats(p.hide_stats === 1);
     setPlHideGames(p.hide_games === 1);
     setPlHideBio(p.hide_bio === 1);
+    setPlIsAdmin(p.is_admin === 1);
+    setPlIsCaptain(p.is_captain === 1);
+    setPlIsPlayerAccess(p.is_player_access !== 0);
+    setPlCommitteePos(p.committee_position || '');
     setRtPlayerId(String(p.id));
   };
 
@@ -574,6 +590,10 @@ export default function AdminDashboard({
         hide_stats: plHideStats ? 1 : 0,
         hide_games: plHideGames ? 1 : 0,
         hide_bio: plHideBio ? 1 : 0,
+        is_admin: plIsAdmin ? 1 : 0,
+        is_captain: plIsCaptain ? 1 : 0,
+        is_player_access: plIsPlayerAccess ? 1 : 0,
+        committee_position: plCommitteePos,
       }),
     });
     if (res.ok) {
@@ -785,7 +805,7 @@ export default function AdminDashboard({
             className={tabClass('roster')}
             style={tab === 'roster' ? { backgroundColor: 'var(--club-accent)' } : undefined}
           >
-            <Users size={16} /> Roster
+            <Users size={16} /> Roster &amp; Access
           </button>
           <button
             type="button"
@@ -803,16 +823,6 @@ export default function AdminDashboard({
           >
             <FileText size={16} /> Reports
           </button>
-          {userRole === 'admin' && (
-            <button
-              type="button"
-              onClick={() => setTab('access')}
-              className={tabClass('access')}
-              style={tab === 'access' ? { backgroundColor: 'var(--club-accent)' } : undefined}
-            >
-              <ShieldCheck size={16} /> Users &amp; Access
-            </button>
-          )}
         </div>
       </div>
 
@@ -1523,6 +1533,65 @@ export default function AdminDashboard({
                     />
                   </div>
 
+                  {/* Website Access & Committee Role */}
+                  {userRole === 'admin' && (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 space-y-2.5">
+                      <div className="text-[11px] font-bold uppercase text-emerald-900 flex items-center gap-1.5">
+                        <ShieldCheck size={14} /> Website Access &amp; Committee Role
+                      </div>
+                      <p className="text-[11px] text-neutral-600">
+                        Requires the player&apos;s Google or GitHub email above. Picking any Committee Position automatically grants Committee access to /admin and /captain.
+                      </p>
+                      <div className="flex flex-wrap gap-4 text-xs font-semibold text-neutral-800">
+                        <label className="flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={plIsPlayerAccess}
+                            onChange={(e) => setPlIsPlayerAccess(e.target.checked)}
+                          />
+                          Player (RSVP &amp; Scorekeeper)
+                        </label>
+                        <label className="flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={plIsCaptain}
+                            onChange={(e) => setPlIsCaptain(e.target.checked)}
+                          />
+                          Captain (Captain Hub)
+                        </label>
+                        <label className="flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={plIsAdmin}
+                            onChange={(e) => setPlIsAdmin(e.target.checked)}
+                          />
+                          Admin (Full Access)
+                        </label>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
+                          Committee Position
+                        </label>
+                        <select
+                          value={plCommitteePos}
+                          onChange={(e) => setPlCommitteePos(e.target.value)}
+                          className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-xs font-semibold"
+                        >
+                          <option value="">None (Not on Committee)</option>
+                          <option value="Chairperson">Chairperson</option>
+                          <option value="Vice Chairperson">Vice Chairperson</option>
+                          <option value="Secretary">Secretary</option>
+                          <option value="Treasurer">Treasurer</option>
+                          <option value="PRO / Social Media">PRO / Social Media</option>
+                          <option value="Equipment Officer">Equipment Officer</option>
+                          <option value="Child Welfare Officer">Child Welfare Officer</option>
+                          <option value="Club Coach">Club Coach</option>
+                          <option value="Committee Member">Committee Member</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Selective Visibility Toggles */}
                   <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3 space-y-2">
                     <div className="text-[11px] font-bold uppercase text-neutral-500">
@@ -1572,11 +1641,26 @@ export default function AdminDashboard({
                             </span>
                           )}
                           <div className="min-w-0">
-                            <div className="font-semibold truncate flex items-center gap-1.5">
+                            <div className="font-semibold truncate flex flex-wrap items-center gap-1">
                               <span>{p.display_name} {p.jersey_number ? `#${p.jersey_number}` : ''}</span>
-                              {p.email && (
+                              {p.is_admin === 1 && (
+                                <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 text-[10px] font-bold uppercase">
+                                  Admin
+                                </span>
+                              )}
+                              {p.committee_position && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-950 text-[10px] font-bold uppercase">
+                                  {p.committee_position}
+                                </span>
+                              )}
+                              {p.is_captain === 1 && (
+                                <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-bold uppercase">
+                                  Captain
+                                </span>
+                              )}
+                              {p.email && p.is_admin !== 1 && !p.committee_position && p.is_captain !== 1 && p.is_player_access !== 0 && (
                                 <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
-                                  Login
+                                  Player
                                 </span>
                               )}
                               {p.is_active === 0 && (
@@ -1743,6 +1827,102 @@ export default function AdminDashboard({
                   })()}
                 </div>
               </div>
+
+              {/* External / Non-Player Accounts (Admin Only) */}
+              {userRole === 'admin' && (
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <form onSubmit={handleSaveAccessUser} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                    <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                      Non-Player / External Access
+                    </h2>
+                    <p className="text-xs text-neutral-600">
+                      Grant login access to someone who is not on the playing roster (for example, a non-playing treasurer, club email, or photographer). For squad players, set their email and access checkboxes directly in their profile above.
+                    </p>
+                    <input
+                      type="email"
+                      required
+                      value={accEmail}
+                      onChange={(e) => setAccEmail(e.target.value)}
+                      placeholder="Email address (e.g. treasurer@gmail.com)"
+                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                    />
+                    <input
+                      value={accName}
+                      onChange={(e) => setAccName(e.target.value)}
+                      placeholder="Name (optional)"
+                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                    />
+                    <select
+                      value={accRole}
+                      onChange={(e) => setAccRole(e.target.value as 'admin' | 'committee' | 'captain' | 'player')}
+                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm font-semibold"
+                    >
+                      <option value="player">Player (RSVP &amp; Live Scorekeeper)</option>
+                      <option value="captain">Captain (Captain Hub, Box Scores &amp; RSVP)</option>
+                      <option value="committee">Committee (Fixtures, Roster, Box Scores, Reports &amp; Captain)</option>
+                      <option value="admin">Admin (Full Access + Manage User Access)</option>
+                    </select>
+                    <button
+                      type="submit"
+                      className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2"
+                      style={{ backgroundColor: 'var(--club-primary)' }}
+                    >
+                      <Plus size={16} /> Add / Update External Account
+                    </button>
+                  </form>
+
+                  <div className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                    <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                      Super Admins &amp; External Accounts
+                    </h2>
+                    <div>
+                      <div className="text-xs font-bold uppercase text-neutral-500 mb-1">
+                        Bootstrap Super Admins (club.config.json)
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {configAdmins.map((em) => (
+                          <span key={em} className="px-2.5 py-1 rounded bg-emerald-100 text-emerald-950 text-xs font-bold">
+                            {em} (admin)
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-xs font-bold uppercase text-neutral-500 mb-2">
+                        External Allowlist ({accessUsers.length})
+                      </div>
+                      {accessUsers.length === 0 ? (
+                        <p className="text-xs text-neutral-500">
+                          No external non-player accounts added. Roster players with emails &amp; roles above sign in automatically.
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-neutral-200 text-sm">
+                          {accessUsers.map((u) => (
+                            <li key={u.email} className="py-2.5 flex items-center justify-between gap-2">
+                              <div>
+                                <div className="font-semibold">{u.email}</div>
+                                <div className="text-xs text-neutral-500">
+                                  {u.name ? `${u.name} · ` : ''}
+                                  <span className="uppercase font-bold text-neutral-700">{u.role}</span>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRevokeAccessUser(u.email)}
+                                className="p-2 rounded text-red-700 hover:bg-red-50"
+                                title="Revoke access"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1796,100 +1976,6 @@ export default function AdminDashboard({
             </div>
           )}
 
-          {tab === 'access' && userRole === 'admin' && (
-            <div className="grid gap-6 lg:grid-cols-2">
-              <form onSubmit={handleSaveAccessUser} className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
-                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
-                  Whitelist User Account
-                </h2>
-                <p className="text-xs text-neutral-600">
-                  Only whitelisted emails can sign in with Google or GitHub. Roles control what each person can access.
-                </p>
-                <input
-                  type="email"
-                  required
-                  value={accEmail}
-                  onChange={(e) => setAccEmail(e.target.value)}
-                  placeholder="Email address (e.g. captain@gmail.com)"
-                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                />
-                <input
-                  value={accName}
-                  onChange={(e) => setAccName(e.target.value)}
-                  placeholder="Name (optional)"
-                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                />
-                <select
-                  value={accRole}
-                  onChange={(e) => setAccRole(e.target.value as 'admin' | 'committee' | 'captain' | 'player')}
-                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm font-semibold"
-                >
-                  <option value="player">Player (RSVP &amp; Club Portal only)</option>
-                  <option value="captain">Captain (Lineup Builder, Training &amp; RSVP)</option>
-                  <option value="committee">Committee (Fixtures, Roster, Box Scores, Reports &amp; Captain)</option>
-                  <option value="admin">Admin (Full Access + Manage User Allowlist)</option>
-                </select>
-                <button
-                  type="submit"
-                  className="touch-target px-5 py-2.5 rounded-lg text-white font-bold text-sm inline-flex items-center gap-2"
-                  style={{ backgroundColor: 'var(--club-primary)' }}
-                >
-                  <Plus size={16} /> Add / Update Access
-                </button>
-              </form>
-
-              <div className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
-                <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
-                  Allowed Accounts
-                </h2>
-                <div>
-                  <div className="text-xs font-bold uppercase text-neutral-500 mb-1">
-                    Bootstrap Super Admins (club.config.json)
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {configAdmins.map((em) => (
-                      <span key={em} className="px-2.5 py-1 rounded bg-emerald-100 text-emerald-950 text-xs font-bold">
-                        {em} (admin)
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-xs font-bold uppercase text-neutral-500 mb-2">
-                    Club Allowlist ({accessUsers.length})
-                  </div>
-                  {accessUsers.length === 0 ? (
-                    <p className="text-xs text-neutral-500">
-                      No additional users whitelisted yet. Add captains, committee members, or players on the left.
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-neutral-200 text-sm">
-                      {accessUsers.map((u) => (
-                        <li key={u.email} className="py-2.5 flex items-center justify-between gap-2">
-                          <div>
-                            <div className="font-semibold">{u.email}</div>
-                            <div className="text-xs text-neutral-500">
-                              {u.name ? `${u.name} · ` : ''}
-                              <span className="uppercase font-bold text-neutral-700">{u.role}</span>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleRevokeAccessUser(u.email)}
-                            className="p-2 rounded text-red-700 hover:bg-red-50"
-                            title="Revoke access"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
         </>
       )}
     </div>
