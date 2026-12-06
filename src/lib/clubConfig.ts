@@ -31,6 +31,7 @@ export interface ClubConfig {
   };
   league: {
     name: string;
+    logoPath?: string;
     rulesPreset: string;
     minStarters: number;
     minMale: number;
