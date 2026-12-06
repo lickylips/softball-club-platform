@@ -146,7 +146,8 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
         p: EnrichedPlayer,
         role: 'starter' | 'eh' | 'bench',
         pos = '',
-        swapPos = ''
+        swapPos = '',
+        subInning: number | null = null
       ): LineupPlayerInput => ({
         player_id: p.id,
         display_name: p.display_name,
@@ -156,6 +157,7 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
         role,
         fielding_position: normalizePosition(pos),
         swap_position: normalizePosition(swapPos),
+        sub_inning: subInning ? Number(subInning) : null,
       });
 
       if (data.savedLineup && data.savedLineup.slots?.length > 0) {
@@ -165,7 +167,13 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
         for (const sl of data.savedLineup.slots) {
           const p = pById.get(sl.player_id);
           if (!p) continue;
-          const item = toSlot(p, sl.role, sl.fielding_position || '', sl.swap_position || '');
+          const item = toSlot(
+            p,
+            sl.role,
+            sl.fielding_position || '',
+            sl.swap_position || '',
+            sl.sub_inning ?? null
+          );
           if (sl.role === 'bench') subs.push(item);
           else starters.push(item);
         }
@@ -226,18 +234,33 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
     );
   };
 
+  const updateBenchSub = (
+    playerId: number,
+    patch: { swap_position?: string; sub_inning?: number | null }
+  ) => {
+    setBench((prev) =>
+      prev.map((p) => (p.player_id === playerId ? { ...p, ...patch } : p))
+    );
+  };
+
   const moveToBench = (playerId: number) => {
     const target = lineup.find((p) => p.player_id === playerId);
     if (!target) return;
     setLineup((prev) => prev.filter((p) => p.player_id !== playerId));
-    setBench((prev) => [...prev, { ...target, role: 'bench', fielding_position: '', swap_position: '' }]);
+    setBench((prev) => [
+      ...prev,
+      { ...target, role: 'bench', fielding_position: '', swap_position: '', sub_inning: null },
+    ]);
   };
 
   const moveToLineup = (playerId: number) => {
     const target = bench.find((p) => p.player_id === playerId);
     if (!target) return;
     setBench((prev) => prev.filter((p) => p.player_id !== playerId));
-    setLineup((prev) => [...prev, { ...target, role: 'starter' }]);
+    setLineup((prev) => [
+      ...prev,
+      { ...target, role: 'starter', fielding_position: target.swap_position || '', swap_position: '', sub_inning: null },
+    ]);
   };
 
   const addSquadPlayer = (playerId: number) => {
@@ -272,13 +295,15 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
         role: p.role,
         fielding_position: p.fielding_position,
         swap_position: p.swap_position || '',
+        sub_inning: null,
       })),
       ...bench.map((p, idx) => ({
         batting_order: lineup.length + idx + 1,
         player_id: p.player_id,
         role: 'bench' as const,
         fielding_position: '',
-        swap_position: '',
+        swap_position: p.swap_position || '',
+        sub_inning: p.sub_inning ?? null,
       })),
     ];
 
@@ -312,7 +337,17 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
       .join('\n');
     const subs =
       bench.length > 0
-        ? `\n\nSubs / Bench:\n${bench.map((b) => `- ${b.display_name}`).join('\n')}`
+        ? `\n\nSubs / Bench:\n${bench
+            .map((b) => {
+              const details = [
+                b.swap_position ? `-> ${b.swap_position}` : '',
+                b.sub_inning ? `Inn ${b.sub_inning}` : '',
+              ]
+                .filter(Boolean)
+                .join(', ');
+              return `- ${b.display_name}${details ? ` (${details})` : ''}`;
+            })
+            .join('\n')}`
         : '';
     return `${header}\nBatting Order:\n${batting}${subs}`;
   };
@@ -745,25 +780,72 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
                     return (
                       <li
                         key={b.player_id}
-                        className="rounded-lg border border-neutral-200 p-2.5 flex items-center justify-between gap-2 text-sm"
+                        className="rounded-lg border border-neutral-200 p-3 space-y-2 text-sm bg-neutral-50/50"
                       >
-                        <div>
-                          <div className="font-semibold">
-                            {b.display_name} {b.ball_size ? `(${b.ball_size}")` : ''}
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-semibold">
+                              {b.display_name} {b.ball_size ? `(${b.ball_size}")` : ''}
+                            </div>
+                            <div className="text-[11px] text-neutral-500">
+                              Bench Starts: {stats?.bench_starts || 0} · OBP{' '}
+                              {Number(stats?.obp || 0).toFixed(3)}
+                            </div>
                           </div>
-                          <div className="text-[11px] text-neutral-500">
-                            Bench Starts: {stats?.bench_starts || 0} · OBP{' '}
-                            {Number(stats?.obp || 0).toFixed(3)}
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => moveToLineup(b.player_id)}
+                            className="px-2.5 py-1.5 rounded text-xs font-bold text-white shrink-0"
+                            style={{ backgroundColor: 'var(--club-primary)' }}
+                          >
+                            Add In
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => moveToLineup(b.player_id)}
-                          className="px-2.5 py-1.5 rounded text-xs font-bold text-white"
-                          style={{ backgroundColor: 'var(--club-primary)' }}
-                        >
-                          Add In
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-neutral-200/70">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                            Sub Entry:
+                          </span>
+                          <select
+                            value={b.swap_position || ''}
+                            onChange={(e) =>
+                              updateBenchSub(b.player_id, { swap_position: e.target.value })
+                            }
+                            title="Position this substitute moves into"
+                            className={`rounded border px-2 py-1 text-xs font-bold ${
+                              b.swap_position
+                                ? 'border-amber-400 bg-amber-50 text-amber-950'
+                                : 'border-neutral-300 bg-white text-neutral-600'
+                            }`}
+                          >
+                            <option value="">Moves to Pos...</option>
+                            {FIELDING_POSITIONS.map((pos) => (
+                              <option key={pos} value={pos}>
+                                → {pos}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            value={b.sub_inning ? String(b.sub_inning) : ''}
+                            onChange={(e) =>
+                              updateBenchSub(b.player_id, {
+                                sub_inning: e.target.value ? Number(e.target.value) : null,
+                              })
+                            }
+                            title="Inning this substitute enters the game"
+                            className={`rounded border px-2 py-1 text-xs font-bold ${
+                              b.sub_inning
+                                ? 'border-amber-400 bg-amber-50 text-amber-950'
+                                : 'border-neutral-300 bg-white text-neutral-600'
+                            }`}
+                          >
+                            <option value="">Inning...</option>
+                            {[2, 3, 4, 5, 6, 7, 8].map((inn) => (
+                              <option key={inn} value={inn}>
+                                Inn {inn}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </li>
                     );
                   })}
@@ -931,7 +1013,16 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
                                 <td className="border border-black px-1.5 py-1 text-center">
                                   {sub?.jersey_number || ''}
                                 </td>
-                                <td className="border border-black px-1.5 py-1" />
+                                <td className="border border-black px-1.5 py-1 text-center text-[10px] font-semibold">
+                                  {sub && (sub.sub_inning || sub.swap_position)
+                                    ? [
+                                        sub.sub_inning ? `Inn ${sub.sub_inning}` : '',
+                                        sub.swap_position ? `(${sub.swap_position})` : '',
+                                      ]
+                                        .filter(Boolean)
+                                        .join(' ')
+                                    : ''}
+                                </td>
                               </tr>
                             );
                           })}

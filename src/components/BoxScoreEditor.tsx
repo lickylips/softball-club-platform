@@ -224,7 +224,9 @@ export default function BoxScoreEditor({
     for (const sl of lineupSlots) {
       if (seen.has(sl.player_id)) continue;
       seen.add(sl.player_id);
-      const posLabel = sl.fielding_position || (sl.role === 'eh' ? 'EH' : '');
+      const posLabel =
+        sl.fielding_position ||
+        (sl.role === 'bench' ? sl.swap_position || '' : sl.role === 'eh' ? 'EH' : '');
       const existing = existingByPlayer.get(sl.player_id);
       if (existing) {
         merged.push({

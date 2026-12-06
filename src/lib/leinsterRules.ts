@@ -9,6 +9,7 @@ export interface LineupPlayerInput {
   role: 'starter' | 'eh' | 'bench';
   fielding_position: string;
   swap_position?: string;
+  sub_inning?: number | null;
 }
 
 export interface ValidationIssue {

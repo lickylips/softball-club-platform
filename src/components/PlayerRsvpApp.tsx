@@ -43,6 +43,7 @@ interface PublishedLineup {
     role: string;
     fielding_position: string;
     swap_position?: string;
+    sub_inning?: number | null;
     display_name: string;
     jersey_number: string;
     ball_size?: string;
@@ -374,6 +375,34 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
                   </li>
                 ))}
             </ol>
+            {publishedLineup.slots.some((s) => s.role === 'bench') && (
+              <div className="mt-4 pt-3 border-t border-neutral-200">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-500 mb-2">
+                  Substitutes / Bench
+                </h3>
+                <ul className="divide-y divide-neutral-100 text-sm">
+                  {publishedLineup.slots
+                    .filter((s) => s.role === 'bench')
+                    .map((s) => (
+                      <li key={s.player_id} className="py-1.5 flex items-center justify-between">
+                        <span className="font-semibold">
+                          {s.display_name} {s.jersey_number ? `#${s.jersey_number}` : ''}
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded bg-neutral-100 font-bold text-xs text-neutral-700">
+                          {s.swap_position || s.sub_inning
+                            ? [
+                                s.swap_position ? `-> ${s.swap_position}` : '',
+                                s.sub_inning ? `Inn ${s.sub_inning}` : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')
+                            : 'SUB'}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -11,6 +11,7 @@ export interface BoardSlot {
   role: 'starter' | 'eh' | 'bench' | string;
   fielding_position?: string;
   swap_position?: string;
+  sub_inning?: number | null;
 }
 
 interface Props {
@@ -65,7 +66,9 @@ export default function DugoutLineupBoard({
     ...bench,
   ];
 
-  const hasSwaps = activeBatters.some((s) => Boolean(normalizePosition(s.swap_position)));
+  const hasSwaps =
+    activeBatters.some((s) => Boolean(normalizePosition(s.swap_position))) ||
+    benchPlayers.some((s) => Boolean(normalizePosition(s.swap_position)));
   const activePhase = hasSwaps ? phase : 'start';
   const getActivePos = (slot: BoardSlot) => {
     if (activePhase === 'swap') {
@@ -85,6 +88,19 @@ export default function DugoutLineupBoard({
       extraHitters.push(slot);
     } else if (POS_COORDS[pos] && !fieldMap.has(pos)) {
       fieldMap.set(pos, slot);
+    }
+  }
+
+  // In Swap phase, bench subs with a target position move onto the diamond (or EH)
+  if (activePhase === 'swap') {
+    for (const sub of benchPlayers) {
+      const targetPos = normalizePosition(sub.swap_position);
+      if (!targetPos) continue;
+      if (EXTRA_HITTER_SET.has(targetPos)) {
+        extraHitters.push(sub);
+      } else if (POS_COORDS[targetPos]) {
+        fieldMap.set(targetPos, sub);
+      }
     }
   }
 
@@ -539,18 +555,54 @@ export default function DugoutLineupBoard({
                     filter={sub ? 'url(#plate-shadow)' : undefined}
                   />
                   {sub ? (
-                    <text
-                      x="90"
-                      y="23"
-                      textAnchor="middle"
-                      fill="#111827"
-                      fontSize="14"
-                      fontWeight="800"
-                      fontFamily="system-ui, -apple-system, sans-serif"
-                    >
-                      {truncateName(sub.display_name, 15)}
-                      {sub.ball_size ? ` (${sub.ball_size}")` : ''}
-                    </text>
+                    (() => {
+                      const subPos = normalizePosition(sub.swap_position);
+                      const subBadge = [
+                        subPos,
+                        sub.sub_inning ? `I${sub.sub_inning}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join('·');
+                      return subBadge ? (
+                        <>
+                          <text
+                            x="10"
+                            y="23"
+                            fill="#111827"
+                            fontSize="13"
+                            fontWeight="800"
+                            fontFamily="system-ui, -apple-system, sans-serif"
+                          >
+                            {truncateName(sub.display_name, 11)}
+                          </text>
+                          <rect x="116" y="7" width="56" height="22" rx="5" fill={accentColor} />
+                          <text
+                            x="144"
+                            y="22"
+                            textAnchor="middle"
+                            fill="#111827"
+                            fontSize="10"
+                            fontWeight="900"
+                            fontFamily="system-ui, -apple-system, sans-serif"
+                          >
+                            {subBadge}
+                          </text>
+                        </>
+                      ) : (
+                        <text
+                          x="90"
+                          y="23"
+                          textAnchor="middle"
+                          fill="#111827"
+                          fontSize="14"
+                          fontWeight="800"
+                          fontFamily="system-ui, -apple-system, sans-serif"
+                        >
+                          {truncateName(sub.display_name, 15)}
+                          {sub.ball_size ? ` (${sub.ball_size}")` : ''}
+                        </text>
+                      );
+                    })()
                   ) : (
                     <text
                       x="90"

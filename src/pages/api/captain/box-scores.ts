@@ -44,7 +44,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
   if (lineupRow) {
     const slotsRes = await db
       .prepare(
-        `SELECT batting_order, player_id, role, fielding_position, swap_position
+        `SELECT batting_order, player_id, role, fielding_position, swap_position, sub_inning
          FROM lineup_slots
          WHERE lineup_id = ?1
          ORDER BY batting_order ASC`
