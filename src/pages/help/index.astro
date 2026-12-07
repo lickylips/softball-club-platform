@@ -1,0 +1,82 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { clubConfig } from '../../lib/clubConfig';
+import { canAccessAdmin, canAccessCaptain } from '../../lib/auth';
+import { renderMarkdown } from '../../lib/markdown';
+
+import playerGuideMd from '../../../docs/PLAYER_GUIDE.md?raw';
+import scorekeeperGuideMd from '../../../docs/SCOREKEEPER_GUIDE.md?raw';
+import captainGuideMd from '../../../docs/CAPTAIN_GUIDE.md?raw';
+import adminGuideMd from '../../../docs/ADMIN_GUIDE.md?raw';
+
+const user = Astro.locals.user;
+const isCaptain = canAccessCaptain(user?.role);
+const isAdmin = canAccessAdmin(user?.role);
+
+const tabs = [
+  { id: 'player', label: 'Player Guide', visible: true, md: playerGuideMd },
+  { id: 'scorekeeper', label: 'Live Scorekeeper', visible: true, md: scorekeeperGuideMd },
+  { id: 'captain', label: 'Captain Matchday Hub', visible: isCaptain, md: captainGuideMd },
+  { id: 'admin', label: 'Admin & Committee', visible: isAdmin, md: adminGuideMd },
+].filter((t) => t.visible);
+
+const requestedTab = Astro.url.searchParams.get('guide') || '';
+const activeTab =
+  tabs.find((t) => t.id === requestedTab) ||
+  (isAdmin ? tabs.find((t) => t.id === 'admin') : isCaptain ? tabs.find((t) => t.id === 'captain') : tabs[0]) ||
+  tabs[0];
+
+// Rewrite relative ./FILE.md links to /help?guide=... so cross-links work seamlessly in-app
+const normalizeGuideLinks = (md: string) =>
+  md
+    .replace(/\(\.\/PLAYER_GUIDE\.md\)/g, '(/help?guide=player)')
+    .replace(/\(\.\/SCOREKEEPER_GUIDE\.md\)/g, '(/help?guide=scorekeeper)')
+    .replace(/\(\.\/CAPTAIN_GUIDE\.md\)/g, '(/help?guide=captain)')
+    .replace(/\(\.\/ADMIN_GUIDE\.md\)/g, '(/help?guide=admin)');
+
+const renderedHtml = renderMarkdown(normalizeGuideLinks(activeTab.md));
+---
+
+<BaseLayout title={`Member Help & Guides | ${clubConfig.club.name}`}>
+  <div class="space-y-6">
+    <div class="print:hidden flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div>
+        <h1 class="club-heading text-3xl font-bold" style="color: var(--club-primary);">
+          Club Guides &amp; Handover Docs
+        </h1>
+        <p class="text-sm text-neutral-600 mt-1">
+          Step-by-step guides for players, scorekeepers, captains, and committee members.
+        </p>
+      </div>
+      <button
+        type="button"
+        onclick="window.print()"
+        class="touch-target px-4 py-2 rounded-lg border border-neutral-300 bg-white text-xs font-bold hover:bg-neutral-50 self-start sm:self-auto"
+      >
+        Print / Save PDF
+      </button>
+    </div>
+
+    <!-- Role Guide Tabs -->
+    <div class="print:hidden flex flex-wrap gap-2">
+      {tabs.map((t) => (
+        <a
+          href={`/help?guide=${t.id}`}
+          class={`touch-target px-4 py-2 rounded-lg font-bold text-sm transition ${
+            activeTab.id === t.id
+              ? 'text-neutral-900 shadow-sm'
+              : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50'
+          }`}
+          style={activeTab.id === t.id ? 'background-color: var(--club-accent);' : ''}
+        >
+          {t.label}
+        </a>
+      ))}
+    </div>
+
+    <!-- Rendered Guide Content -->
+    <article class="bg-white rounded-xl shadow-sm border border-neutral-200 p-6 sm:p-8">
+      <div class="max-w-3xl" set:html={renderedHtml} />
+    </article>
+  </div>
+</BaseLayout>

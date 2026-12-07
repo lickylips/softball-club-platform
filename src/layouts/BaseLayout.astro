@@ -124,6 +124,11 @@ const navLinks = [
               Admin
             </a>
           )}
+          {user && (
+            <a href="/help" class="text-xs px-2.5 py-1.5 rounded border border-white/30 hover:bg-white/10">
+              Help
+            </a>
+          )}
           {user ? (
             <form method="POST" action="/api/auth/logout">
               <button type="submit" class="text-xs underline opacity-85 hover:opacity-100">
@@ -193,6 +198,11 @@ const navLinks = [
           {showAdmin && (
             <a href="/admin" class="text-xs px-3 py-2 rounded-lg border border-white/30 font-bold">
               Admin
+            </a>
+          )}
+          {user && (
+            <a href="/help" class="text-xs px-3 py-2 rounded-lg border border-white/30 font-bold">
+              Help Guides
             </a>
           )}
           {user ? (
