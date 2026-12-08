@@ -9,6 +9,7 @@ import {
   RotateCcw,
   SkipForward,
   Trash2,
+  Tv,
   UserPlus,
   Users,
   Zap,
@@ -251,7 +252,24 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
       batterName: batter.display_name,
       outcome,
     };
-    commitState({ ...state, plays: [...state.plays, play] });
+    commitState({ ...state, balls: 0, strikes: 0, plays: [...state.plays, play] });
+  };
+
+  const addBall = () => {
+    if (!state) return;
+    const nextBalls = ((state.balls ?? 0) + 1) % 4;
+    commitState({ ...state, balls: nextBalls });
+  };
+
+  const addStrike = () => {
+    if (!state) return;
+    const nextStrikes = ((state.strikes ?? 0) + 1) % 3;
+    commitState({ ...state, strikes: nextStrikes });
+  };
+
+  const resetCount = () => {
+    if (!state) return;
+    commitState({ ...state, balls: 0, strikes: 0 });
   };
 
   const adjustRunner = (
@@ -287,12 +305,12 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
       side: replayed.battingSide,
       inning: replayed.inning,
     };
-    commitState({ ...state, plays: [...state.plays, play] });
+    commitState({ ...state, balls: 0, strikes: 0, plays: [...state.plays, play] });
   };
 
   const undoLastPlay = () => {
     if (!state || state.plays.length === 0) return;
-    commitState({ ...state, plays: state.plays.slice(0, -1) });
+    commitState({ ...state, balls: 0, strikes: 0, plays: state.plays.slice(0, -1) });
   };
 
   const applySub = () => {
@@ -497,6 +515,17 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
           >
             <RefreshCw size={14} /> Sync / Hand-Off
           </button>
+          {selectedEventId && (
+            <a
+              href={`/overlay/${selectedEventId}?preview=1`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open transparent live broadcast overlay preview & copy URL for phone streaming"
+              className="px-3 py-2 rounded-lg border border-neutral-300 bg-white text-xs font-bold inline-flex items-center gap-1.5 hover:bg-neutral-50"
+            >
+              <Tv size={14} /> Stream Overlay
+            </a>
+          )}
           <a
             href="/captain"
             className="px-3 py-2 rounded-lg border border-neutral-300 bg-white text-xs font-bold hover:bg-neutral-50"
@@ -810,6 +839,65 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
 
               {/* Right: Thumb-Friendly Quick-Pad */}
               <div className="lg:col-span-7 bg-white rounded-xl border border-neutral-200 p-4 space-y-4">
+                {/* Optional Pitch Count (Balls & Strikes) */}
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-extrabold uppercase text-neutral-500">B</span>
+                      {[1, 2, 3].map((n) => (
+                        <span
+                          key={n}
+                          className={`w-3.5 h-3.5 rounded-full border-2 ${
+                            (state.balls ?? 0) >= n
+                              ? 'bg-emerald-600 border-emerald-700'
+                              : 'bg-white border-neutral-300'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-extrabold uppercase text-neutral-500">S</span>
+                      {[1, 2].map((n) => (
+                        <span
+                          key={n}
+                          className={`w-3.5 h-3.5 rounded-full border-2 ${
+                            (state.strikes ?? 0) >= n
+                              ? 'bg-amber-500 border-amber-600'
+                              : 'bg-white border-neutral-300'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className="font-mono text-sm font-black text-neutral-800">
+                      {state.balls ?? 0}-{state.strikes ?? 0}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={addBall}
+                      className="touch-target px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-extrabold active:scale-95 hover:opacity-95"
+                    >
+                      + Ball
+                    </button>
+                    <button
+                      type="button"
+                      onClick={addStrike}
+                      className="touch-target px-3 py-1.5 rounded-lg bg-amber-500 text-neutral-950 text-xs font-extrabold active:scale-95 hover:opacity-95"
+                    >
+                      + Strike
+                    </button>
+                    <button
+                      type="button"
+                      onClick={resetCount}
+                      disabled={(state.balls ?? 0) === 0 && (state.strikes ?? 0) === 0}
+                      className="px-2.5 py-1.5 rounded-lg border border-neutral-300 bg-white text-xs font-bold text-neutral-600 disabled:opacity-40 hover:bg-neutral-100"
+                    >
+                      0-0
+                    </button>
+                  </div>
+                </div>
+
                 <div>
                   <div className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-500 mb-2">
                     Hits

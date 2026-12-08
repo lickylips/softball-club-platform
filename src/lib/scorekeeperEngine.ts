@@ -49,6 +49,8 @@ export interface ScorecardState {
   eventId: number;
   isHome: boolean;
   status: 'in_progress' | 'final';
+  balls?: number;
+  strikes?: number;
   ourLineup: ScorecardBatter[];
   ourBench: ScorecardBatter[];
   oppLineup: ScorecardBatter[];
@@ -147,6 +149,8 @@ export function createInitialScorecard(
     eventId,
     isHome,
     status: 'in_progress',
+    balls: 0,
+    strikes: 0,
     ourLineup,
     ourBench,
     oppLineup: createDefaultOppLineup(10),

@@ -18,8 +18,9 @@ A practical pitch-side guide for scoring games live on a phone or tablet at `/sc
 
 ## 2. Scoring Plays with the Quick-Pad
 
-The **Quick-Pad** view shows the live scoreboard banner, current batter (with today's hit line), on-deck batter, interactive mini-diamond, and thumb-friendly outcome buttons (with a 250ms double-tap guard):
+The **Quick-Pad** view shows the live scoreboard banner, current batter (with today's hit line), on-deck batter, interactive mini-diamond, optional **Balls & Strikes (`B-S`)** pitch counter, and thumb-friendly outcome buttons (with a 250ms double-tap guard):
 
+- **Pitch Count (Optional):** Tap **+ Ball**, **+ Strike**, or **0-0** to track the live count for the broadcast overlay. The count resets to `0-0` automatically whenever a plate appearance or half-inning ends.
 - **Hits:** `1B`, `2B`, `3B`, `HR` (advances runners automatically and credits RBIs).
 - **Walk / Reach Base:**
   - `BB (Walk)`: Advances only forced runners.
@@ -57,3 +58,14 @@ When runners are on base, big yellow **On Base** pills appear below the diamond 
    - Confirms the final score, marks the fixture **Completed**, publishes every individual player box score and the opposing team totals to the website, and updates the live inning-by-inning line score on `/fixtures/<slug>`.
    - Any pitching stats (`IP`, `P-K`, `P-BB`) entered manually in **Box Scores** are preserved automatically.
 3. **Reset Game (Captains & Admins):** If you ran a practice test on a fixture, open **Lineups & Subs** and click **Reset Game** to clear the live scorecard back to Inning 1.
+
+---
+
+## 5. Live Video Stream Broadcast Overlay (`/overlay/<eventId>`)
+
+You can overlay live game graphics (scores, inning, outs, Balls & Strikes count, lit-up base runners, Now Batting, On Deck, last play, and optional Defensive Diamond) straight onto a phone livestream:
+
+1. In `/scorekeeper`, click **Stream Overlay** in the top bar to open the live preview (`/overlay/<eventId>?preview=1`).
+2. Pick your **Layout** (**Scorebug** or **Bottom Bar**), **Corner**, and whether to **Show Defense Diamond** when your team is fielding.
+3. Click **Copy Stream URL** to copy the clean transparent overlay URL (without `preview=1`).
+4. On your tripod camera phone, open a mobile streaming app that supports transparent Web/URL overlays (such as **PRISM Live Studio**, **Larix Broadcaster**, or **Streamlabs Mobile**) or **OBS Studio** on a laptop, paste the URL as a Web Overlay, and go live. Every tap in `/scorekeeper` updates the video stream automatically within 2 to 3 seconds.
