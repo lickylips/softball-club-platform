@@ -330,7 +330,9 @@ for (const g of headToHead) {
           </div>
         )}
 
-        {event.status === 'scheduled' && (
+        {event.status === 'scheduled' &&
+          typeof event.start_time === 'string' &&
+          event.start_time.slice(0, 10) >= new Date().toISOString().slice(0, 10) && (
           <div class="mt-4 flex flex-wrap items-center gap-3">
             <a
               href={`/rsvp?event=${event.id}`}

@@ -86,8 +86,9 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
       if (!res.ok) return;
       const data = await res.json();
       setEvents(data.events || []);
-      if (!evId && data.selectedEventId) {
-        setSelectedEventId(String(data.selectedEventId));
+      const nextSelected = data.selectedEventId ? String(data.selectedEventId) : '';
+      if (nextSelected !== (evId || '')) {
+        setSelectedEventId(nextSelected);
       }
       setPlayers(data.players || []);
       setClubTeams(data.clubTeams || []);
@@ -196,11 +197,14 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
           <select
             aria-label="Select Fixture or Training"
             value={selectedEventId}
+            disabled={!loading && events.length === 0}
             onChange={(e) => setSelectedEventId(e.target.value)}
-            className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-3 text-sm font-semibold"
+            className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-3 text-sm font-semibold disabled:bg-neutral-100 disabled:text-neutral-500"
           >
             {loading && events.length === 0 ? (
               <option value="">Loading upcoming fixtures...</option>
+            ) : events.length === 0 ? (
+              <option value="">No upcoming fixtures or training scheduled</option>
             ) : (
               events.map((ev) => (
                 <option key={ev.id} value={ev.id}>
@@ -299,9 +303,9 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
         <div className="grid grid-cols-3 gap-3 pt-1">
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || !selectedEventId}
             onClick={() => submitRsvp('in')}
-            className={`touch-target rounded-xl font-extrabold text-sm flex items-center justify-center gap-1.5 border-2 transition ${
+            className={`touch-target rounded-xl font-extrabold text-sm flex items-center justify-center gap-1.5 border-2 transition disabled:opacity-50 disabled:cursor-not-allowed ${
               currentRsvp?.status === 'in'
                 ? 'bg-emerald-700 text-white border-emerald-800 shadow'
                 : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
@@ -311,9 +315,9 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
           </button>
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || !selectedEventId}
             onClick={() => submitRsvp('maybe')}
-            className={`touch-target rounded-xl font-extrabold text-sm flex items-center justify-center gap-1.5 border-2 transition ${
+            className={`touch-target rounded-xl font-extrabold text-sm flex items-center justify-center gap-1.5 border-2 transition disabled:opacity-50 disabled:cursor-not-allowed ${
               currentRsvp?.status === 'maybe'
                 ? 'bg-amber-500 text-neutral-950 border-amber-600 shadow'
                 : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
@@ -323,9 +327,9 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
           </button>
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || !selectedEventId}
             onClick={() => submitRsvp('out')}
-            className={`touch-target rounded-xl font-extrabold text-sm flex items-center justify-center gap-1.5 border-2 transition ${
+            className={`touch-target rounded-xl font-extrabold text-sm flex items-center justify-center gap-1.5 border-2 transition disabled:opacity-50 disabled:cursor-not-allowed ${
               currentRsvp?.status === 'out'
                 ? 'bg-red-700 text-white border-red-800 shadow'
                 : 'bg-red-50 text-red-900 border-red-200 hover:bg-red-100'

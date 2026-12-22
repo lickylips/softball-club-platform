@@ -27,15 +27,17 @@ export const GET: APIRoute = async ({ locals, url }) => {
        LEFT JOIN venues ev_v ON ev_v.id = e.venue_id
        LEFT JOIN venues tv ON tv.id = t.home_venue_id
        LEFT JOIN venues ov ON ov.id = opp.home_venue_id
-       ORDER BY
-         CASE WHEN e.status = 'scheduled' AND date(e.start_time) >= date('now') THEN 0 ELSE 1 END ASC,
-         CASE WHEN e.status = 'scheduled' AND date(e.start_time) >= date('now') THEN e.start_time END ASC,
-         e.start_time DESC
+       WHERE e.status = 'scheduled' AND date(e.start_time) >= date('now')
+       ORDER BY e.start_time ASC
        LIMIT 30`
     )
     .all();
   const events = (eventsRes.results as Array<{ id: number }>) ?? [];
-  const selectedEventId = eventIdParam ? Number(eventIdParam) : events[0]?.id ?? null;
+  const requestedEventId = eventIdParam ? Number(eventIdParam) : null;
+  const selectedEventId =
+    requestedEventId && events.some((ev) => ev.id === requestedEventId)
+      ? requestedEventId
+      : events[0]?.id ?? null;
 
   const [playersRes, clubTeamsRes] = await Promise.all([
     db
@@ -155,6 +157,20 @@ export const POST: APIRoute = async ({ locals, request }) => {
     if (!provided || !(await timingSafeEqualStrings(provided, expected))) {
       return new Response(JSON.stringify({ error: 'Invalid club join code' }), { status: 403 });
     }
+  }
+
+  const targetEvent = await db
+    .prepare(
+      "SELECT id FROM events WHERE id = ?1 AND status = 'scheduled' AND date(start_time) >= date('now') LIMIT 1"
+    )
+    .bind(body.event_id)
+    .first<{ id: number }>();
+
+  if (!targetEvent) {
+    return new Response(
+      JSON.stringify({ error: 'RSVPs are closed for past or completed events.' }),
+      { status: 400, headers: { 'Content-Type': 'application/json' } }
+    );
   }
 
   await db
