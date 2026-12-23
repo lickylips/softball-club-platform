@@ -1,11 +1,17 @@
 import React, { useState } from 'react';
 import { CheckCircle2, UserPlus } from 'lucide-react';
 
-export default function PlayerSignupForm({ clubName }: { clubName: string }) {
+export default function PlayerSignupForm({
+  clubName,
+  initialEmail = '',
+}: {
+  clubName: string;
+  initialEmail?: string;
+}) {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [gender, setGender] = useState<'' | 'M' | 'F'>('');
   const [ballSize, setBallSize] = useState<'' | '11' | '12'>('');
   const [experienceLevel, setExperienceLevel] = useState('beginner');

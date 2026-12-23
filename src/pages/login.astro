@@ -130,6 +130,20 @@ const hasMagicEmail = isMagicLinkEmailConfigured(env);
           if (res.ok) {
             statusBox.textContent = data.message || 'Check your inbox for your sign-in link.';
             statusBox.className = 'rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-900 px-3 py-2 text-xs font-medium';
+          } else if (data.code === 'not_registered') {
+            statusBox.textContent = '';
+            const msg = document.createElement('div');
+            msg.textContent = (data.error || 'No approved club account found for that email.') + ' New to the site or linking your email?';
+            const link = document.createElement('a');
+            link.href = data.signupUrl || '/signup';
+            link.textContent = 'Request Player Sign-Up →';
+            link.className = 'inline-block mt-1.5 font-extrabold underline text-amber-950';
+            statusBox.appendChild(msg);
+            statusBox.appendChild(link);
+            statusBox.className = 'rounded-lg border border-amber-300 bg-amber-50 text-amber-950 px-3 py-2.5 text-xs font-medium';
+          } else if (data.code === 'pending_approval') {
+            statusBox.textContent = data.error || 'Your player sign-up request is pending admin approval.';
+            statusBox.className = 'rounded-lg border border-sky-200 bg-sky-50 text-sky-900 px-3 py-2.5 text-xs font-medium';
           } else {
             statusBox.textContent = data.error || 'Could not send sign-in link.';
             statusBox.className = 'rounded-lg border border-red-200 bg-red-50 text-red-800 px-3 py-2 text-xs font-medium';

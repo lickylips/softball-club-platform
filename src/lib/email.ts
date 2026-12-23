@@ -382,3 +382,69 @@ export async function sendSignupApprovedEmail(
 
   return sendTransactionalEmail(env, { to: params.to, subject, html, text });
 }
+
+export async function sendSecurityAlertEmail(
+  env: EmailRuntimeEnv | undefined,
+  params: {
+    reason: string;
+    ipHash: string;
+    ipCount15m: number;
+    siteUnknown15m: number;
+    siteRateLimited15m: number;
+    fallbackOrigin?: string;
+  }
+): Promise<{ ok: boolean; error?: string }> {
+  const adminEmail = clubConfig.club.contactEmail?.trim();
+  if (!adminEmail) return { ok: false, error: 'No contactEmail configured' };
+
+  const appUrl = resolveAppUrl(env, params.fallbackOrigin);
+  const subject = `Security Alert: Unusual Sign-In Activity (${clubConfig.club.shortName})`;
+
+  const rows = [
+    ['Trigger', params.reason],
+    ['Client IP Fingerprint', params.ipHash],
+    ['Unknown Lookups (This IP, 15m)', String(params.ipCount15m)],
+    ['Total Unknown Lookups (Site, 15m)', String(params.siteUnknown15m)],
+    ['Rate-Limited Requests (Site, 15m)', String(params.siteRateLimited15m)],
+  ];
+
+  const rowsHtml = rows
+    .map(
+      ([k, v]) => `
+        <tr>
+          <td style="padding:8px 12px;border-bottom:1px solid #fecaca;font-size:12px;font-weight:700;text-transform:uppercase;color:#7f1d1d;width:210px;">
+            ${escapeHtml(k)}
+          </td>
+          <td style="padding:8px 12px;border-bottom:1px solid #fecaca;font-size:14px;color:#171717;font-family:monospace;">
+            ${escapeHtml(v)}
+          </td>
+        </tr>`
+    )
+    .join('');
+
+  const html = renderBrandedEmailHtml({
+    appUrl,
+    preheader: `Unusual magic-link sign-in activity detected on ${clubConfig.club.shortName}.`,
+    badge: 'Security Alert',
+    heading: 'Unusual Sign-In Activity Detected',
+    bodyHtml: `
+      <p style="margin:0 0 14px;">Automated rate limiting detected an unusual spike in email sign-in lookups on <strong>${escapeHtml(clubConfig.club.name)}</strong>. Requests above the threshold are being blocked automatically (HTTP 429).</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #fecaca;border-radius:10px;border-collapse:separate;overflow:hidden;background:#fef2f2;">
+        ${rowsHtml}
+      </table>
+      <p style="margin:14px 0 0;font-size:13px;color:#525252;">You will receive at most one alert per hour while elevated activity continues. If this continues, you can enable Cloudflare Bot Fight Mode or Turnstile on <code>/login</code>.</p>
+    `,
+    ctaLabel: 'Open Club Admin',
+    ctaUrl: `${appUrl}/admin`,
+  });
+
+  const text = [
+    `Security Alert: Unusual Sign-In Activity on ${clubConfig.club.name}`,
+    ``,
+    ...rows.map(([k, v]) => `${k}: ${v}`),
+    ``,
+    `Requests above the threshold are automatically rate-limited (HTTP 429). Alerts are throttled to at most 1 per hour.`,
+  ].join('\n');
+
+  return sendTransactionalEmail(env, { to: adminEmail, subject, html, text });
+}
