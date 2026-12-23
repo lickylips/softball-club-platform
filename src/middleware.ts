@@ -52,11 +52,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isCaptainArea = matchesPrefix(pathname, ['/captain', '/api/captain']);
   const isScorekeeperArea = matchesPrefix(pathname, ['/scorekeeper', '/api/scorekeeper']);
   const isRsvpArea = matchesPrefix(pathname, ['/rsvp', '/api/rsvp']);
+  const isProfileArea = matchesPrefix(pathname, ['/profile', '/api/profile']);
   const isHelpArea = matchesPrefix(pathname, ['/help']);
   const isLogoutApi = pathname === '/api/auth/logout';
 
   // Enforce Origin check on mutating authenticated API requests (CSRF defense-in-depth)
-  if (isMutating && (isUsersApi || isAdminArea || isCaptainArea || isScorekeeperArea || isRsvpArea || isLogoutApi)) {
+  if (isMutating && (isUsersApi || isAdminArea || isCaptainArea || isScorekeeperArea || isRsvpArea || isProfileArea || isLogoutApi)) {
     const originHeader = context.request.headers.get('origin');
     if (originHeader) {
       const allowedOrigins = new Set<string>([context.url.origin]);
@@ -78,7 +79,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
   }
 
-  if (!isUsersApi && !isAdminArea && !isCaptainArea && !isScorekeeperArea && !isRsvpArea && !isHelpArea) {
+  if (!isUsersApi && !isAdminArea && !isCaptainArea && !isScorekeeperArea && !isRsvpArea && !isProfileArea && !isHelpArea) {
     return withSecurityHeaders(await next());
   }
 

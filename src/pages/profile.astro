@@ -1,0 +1,9 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PlayerProfileApp from '../components/PlayerProfileApp';
+import { clubConfig } from '../lib/clubConfig';
+---
+
+<BaseLayout title={`My Profile | ${clubConfig.club.name}`}>
+  <PlayerProfileApp client:load />
+</BaseLayout>

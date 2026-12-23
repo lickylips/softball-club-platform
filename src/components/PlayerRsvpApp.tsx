@@ -247,20 +247,28 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
             Signed-In Player
           </label>
           {myPlayer && (!canManageOthers || !switchingPlayer) ? (
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-sm">
               <span className="font-bold text-emerald-950">
                 RSVPing as {myPlayer.display_name}
                 {myPlayer.jersey_number ? ` #${myPlayer.jersey_number}` : ''}
               </span>
-              {canManageOthers && (
-                <button
-                  type="button"
-                  onClick={() => setSwitchingPlayer(true)}
-                  className="text-xs font-bold underline text-neutral-700 hover:text-neutral-950"
+              <div className="flex items-center gap-3">
+                <a
+                  href="/profile"
+                  className="text-xs font-bold underline text-emerald-900 hover:text-emerald-950"
                 >
-                  RSVP for another player
-                </button>
-              )}
+                  My Profile &amp; NOK
+                </a>
+                {canManageOthers && (
+                  <button
+                    type="button"
+                    onClick={() => setSwitchingPlayer(true)}
+                    className="text-xs font-bold underline text-neutral-700 hover:text-neutral-950"
+                  >
+                    RSVP for another player
+                  </button>
+                )}
+              </div>
             </div>
           ) : canManageOthers ? (
             <select

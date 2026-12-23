@@ -14,3 +14,7 @@ GITHUB_CLIENT_SECRET=
 
 # Optional one-time join code for player RSVPs (used when club.config.json rsvp.requireJoinCode is true)
 RSVP_JOIN_CODE=
+
+# Email Magic Link Sign-In (set RESEND_API_KEY, or configure a Cloudflare Email Sending binding named SEND_EMAIL)
+RESEND_API_KEY=
+MAGIC_LINK_FROM_EMAIL=noreply@your-domain.ie

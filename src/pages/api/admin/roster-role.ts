@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 
-const VALID_ROLES = new Set(['player', 'captain', 'coach', 'exemption', 'visitor']);
+const VALID_ROLES = new Set(['player', 'captain', 'co_captain', 'coach', 'exemption', 'visitor']);
 
 export const GET: APIRoute = async ({ locals }) => {
   const db = locals.runtime?.env?.DB;

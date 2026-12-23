@@ -1,12 +1,14 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { clubConfig } from '../lib/clubConfig';
+import { isMagicLinkEmailConfigured } from '../lib/email';
 
 const next = Astro.url.searchParams.get('next') || '';
 const error = Astro.url.searchParams.get('error');
 const env = Astro.locals.runtime?.env;
 const hasGoogle = Boolean(env?.GOOGLE_CLIENT_ID);
 const hasGithub = Boolean(env?.GITHUB_CLIENT_ID);
+const hasMagicEmail = isMagicLinkEmailConfigured(env);
 ---
 
 <BaseLayout title={`Sign In | ${clubConfig.club.name}`}>
@@ -22,9 +24,50 @@ const hasGithub = Boolean(env?.GITHUB_CLIENT_ID);
       <div class="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
         {error === 'not_allowed'
           ? 'Your email is not approved for club access yet. Submit the Player Sign-Up form below and a club admin will approve your account.'
-          : 'Sign-in failed or was cancelled. Please try again.'}
+          : error === 'invalid_magic_link'
+            ? 'That sign-in link is invalid or has expired. Please request a fresh link below.'
+            : 'Sign-in failed or was cancelled. Please try again.'}
       </div>
     )}
+
+    <form id="magic-link-form" class="space-y-2.5 mb-5" data-next={next}>
+      <label for="magic-email" class="block text-xs font-bold uppercase text-neutral-500">
+        Sign In with Email Link
+      </label>
+      <div class="flex gap-2">
+        <input
+          id="magic-email"
+          name="email"
+          type="email"
+          required
+          placeholder="you@example.com"
+          class="flex-1 min-w-0 rounded-lg border border-neutral-300 px-3 py-2.5 text-sm"
+        />
+        <button
+          id="magic-submit"
+          type="submit"
+          class="touch-target shrink-0 rounded-lg px-4 py-2.5 text-sm font-bold text-white hover:opacity-95 disabled:opacity-60"
+          style="background-color: var(--club-primary);"
+        >
+          Send Link
+        </button>
+      </div>
+      <div id="magic-status" class="hidden rounded-lg px-3 py-2 text-xs font-medium"></div>
+      {!hasMagicEmail && (
+        <p class="text-[11px] text-neutral-500">
+          Email links require <code>RESEND_API_KEY</code> (or a Cloudflare Email Sending binding) to be configured.
+        </p>
+      )}
+    </form>
+
+    <div class="relative my-5">
+      <div class="absolute inset-0 flex items-center">
+        <div class="w-full border-t border-neutral-200"></div>
+      </div>
+      <div class="relative flex justify-center text-xs uppercase">
+        <span class="bg-white px-2 text-neutral-400 font-semibold">or continue with</span>
+      </div>
+    </div>
 
     <div class="space-y-3">
       <a
@@ -54,11 +97,51 @@ const hasGithub = Boolean(env?.GITHUB_CLIENT_ID);
       </a>
     </div>
 
-    {!hasGoogle && !hasGithub && (
+    {!hasGoogle && !hasGithub && !hasMagicEmail && (
       <p class="mt-6 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-3">
-        OAuth providers are not configured yet. Set <code>GOOGLE_CLIENT_ID</code> or{' '}
+        Sign-in providers are not configured yet. Set <code>RESEND_API_KEY</code>, <code>GOOGLE_CLIENT_ID</code>, or{' '}
         <code>GITHUB_CLIENT_ID</code> in <code>.dev.vars</code> (local) or Wrangler secrets (prod).
       </p>
     )}
   </div>
+
+  <script>
+    const form = document.getElementById('magic-link-form') as HTMLFormElement | null;
+    const emailInput = document.getElementById('magic-email') as HTMLInputElement | null;
+    const submitBtn = document.getElementById('magic-submit') as HTMLButtonElement | null;
+    const statusBox = document.getElementById('magic-status') as HTMLDivElement | null;
+
+    if (form && emailInput && submitBtn && statusBox) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = emailInput.value.trim();
+        if (!email) return;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Sending...';
+        statusBox.className = 'hidden';
+
+        try {
+          const res = await fetch('/api/auth/magic-link', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, next: form.dataset.next || '' }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) {
+            statusBox.textContent = data.message || 'Check your inbox for your sign-in link.';
+            statusBox.className = 'rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-900 px-3 py-2 text-xs font-medium';
+          } else {
+            statusBox.textContent = data.error || 'Could not send sign-in link.';
+            statusBox.className = 'rounded-lg border border-red-200 bg-red-50 text-red-800 px-3 py-2 text-xs font-medium';
+          }
+        } catch {
+          statusBox.textContent = 'Network error. Please try again.';
+          statusBox.className = 'rounded-lg border border-red-200 bg-red-50 text-red-800 px-3 py-2 text-xs font-medium';
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Send Link';
+        }
+      });
+    }
+  </script>
 </BaseLayout>

@@ -109,6 +109,11 @@ const navLinks = [
               {clubConfig.club.shopLabel}
             </a>
           )}
+          {user && (
+            <a href="/profile" class="text-xs px-2.5 py-1.5 rounded border border-white/30 hover:bg-white/10">
+              My Profile
+            </a>
+          )}
           {showScorekeeper && (
             <a href="/scorekeeper" class="text-xs px-2.5 py-1.5 rounded border border-white/30 hover:bg-white/10">
               Scorekeeper
@@ -185,6 +190,11 @@ const navLinks = [
           ))}
         </div>
         <div class="pt-2 mt-2 border-t border-white/15 flex flex-wrap items-center gap-2">
+          {user && (
+            <a href="/profile" class="text-xs px-3 py-2 rounded-lg border border-white/30 font-bold">
+              My Profile
+            </a>
+          )}
           {showScorekeeper && (
             <a href="/scorekeeper" class="text-xs px-3 py-2 rounded-lg border border-white/30 font-bold">
               Scorekeeper

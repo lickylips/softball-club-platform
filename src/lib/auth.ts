@@ -1,6 +1,6 @@
 import { clubConfig } from './clubConfig';
 
-export type UserRole = 'admin' | 'committee' | 'captain' | 'player';
+export type UserRole = 'admin' | 'committee' | 'captain' | 'co_captain' | 'player';
 
 export interface SessionUser {
   email: string;
@@ -58,7 +58,7 @@ export function canManageUsers(role: UserRole | undefined): boolean {
 }
 
 export function canAccessCaptain(role: UserRole | undefined): boolean {
-  return role === 'admin' || role === 'committee' || role === 'captain';
+  return role === 'admin' || role === 'committee' || role === 'captain' || role === 'co_captain';
 }
 
 export async function resolveUserRole(
@@ -84,7 +84,7 @@ export async function resolveUserRole(
   // Check players roster access & committee role (only active players)
   const playerRow = await db
     .prepare(
-      `SELECT is_admin, is_captain, is_player_access, committee_position
+      `SELECT is_admin, is_captain, is_co_captain, is_player_access, committee_position
        FROM players
        WHERE is_active = 1 AND LOWER(TRIM(COALESCE(email, ''))) = ?1
        LIMIT 1`
@@ -93,15 +93,17 @@ export async function resolveUserRole(
     .first<{
       is_admin: number;
       is_captain: number;
+      is_co_captain: number;
       is_player_access: number;
       committee_position: string;
     }>();
 
   const rank: Record<UserRole, number> = {
     player: 1,
-    captain: 2,
-    committee: 3,
-    admin: 4,
+    co_captain: 2,
+    captain: 3,
+    committee: 4,
+    admin: 5,
   };
 
   let bestRole: UserRole | null = adminRow?.role ?? null;
@@ -113,6 +115,7 @@ export async function resolveUserRole(
     if (playerRow.is_admin === 1) consider('admin');
     else if ((playerRow.committee_position || '').trim() !== '') consider('committee');
     else if (playerRow.is_captain === 1) consider('captain');
+    else if (playerRow.is_co_captain === 1) consider('co_captain');
     else if (playerRow.is_player_access === 1) consider('player');
   }
 

@@ -12,6 +12,7 @@ import {
   Send,
   Users,
   Award,
+  Phone,
 } from 'lucide-react';
 import {
   FIELDING_POSITIONS,
@@ -45,6 +46,14 @@ interface EnrichedPlayer {
   gender: '' | 'M' | 'F';
   ball_size: '' | '11' | '12';
   preferred_positions: string;
+  email?: string;
+  phone?: string;
+  nok_name?: string;
+  nok_relationship?: string;
+  nok_phone?: string;
+  medical_notes?: string;
+  is_captain?: number;
+  is_co_captain?: number;
   games: number;
   bench_starts: number;
   avg: number;
@@ -70,7 +79,8 @@ interface Props {
 }
 
 export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Props) {
-  const [tab, setTab] = useState<'lineup' | 'boxscores' | 'training'>('lineup');
+  const [tab, setTab] = useState<'lineup' | 'boxscores' | 'training' | 'contacts'>('lineup');
+  const [contactSearch, setContactSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
 
@@ -521,6 +531,16 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
             style={tab === 'training' ? { backgroundColor: 'var(--club-accent)' } : undefined}
           >
             <Award size={16} /> Training Check-In
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('contacts')}
+            className={`touch-target px-4 py-2 rounded-lg font-bold text-sm inline-flex items-center gap-2 ${
+              tab === 'contacts' ? 'text-neutral-900 shadow-sm' : 'bg-white border border-neutral-200'
+            }`}
+            style={tab === 'contacts' ? { backgroundColor: 'var(--club-accent)' } : undefined}
+          >
+            <Phone size={16} /> Contacts &amp; NOK
           </button>
         </div>
       </div>
@@ -1135,6 +1155,101 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
             </div>
           </div>
         </>
+      ) : tab === 'contacts' ? (
+        <div className="print:hidden bg-white rounded-xl shadow-sm border border-neutral-200 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                Squad Contacts &amp; Next of Kin (Private)
+              </h2>
+              <p className="text-xs text-neutral-500">
+                Visible only to captains, co-captains, and admins. Never shown on the public site.
+              </p>
+            </div>
+            <input
+              type="search"
+              value={contactSearch}
+              onChange={(e) => setContactSearch(e.target.value)}
+              placeholder="Search player name..."
+              className="rounded-lg border border-neutral-300 px-3 py-2 text-sm w-full sm:w-64"
+            />
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-neutral-200 text-neutral-500 uppercase">
+                  <th className="py-2 pr-3">Player</th>
+                  <th className="py-2 pr-3">Phone &amp; Email</th>
+                  <th className="py-2 pr-3">Next of Kin / Emergency</th>
+                  <th className="py-2">Medical Notes</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-100">
+                {players
+                  .filter((p) => {
+                    const q = contactSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    const full = `${p.display_name} ${p.first_name || ''} ${p.last_name || ''}`.toLowerCase();
+                    return full.includes(q);
+                  })
+                  .map((p) => {
+                    const fullName = `${p.first_name || ''} ${p.last_name || ''}`.trim();
+                    return (
+                      <tr key={p.id} className="align-top">
+                        <td className="py-2.5 pr-3">
+                          <div className="font-bold text-neutral-900">
+                            {fullName || p.display_name}
+                          </div>
+                          {fullName && fullName !== p.display_name && (
+                            <div className="text-[11px] text-neutral-500">Public: {p.display_name}</div>
+                          )}
+                        </td>
+                        <td className="py-2.5 pr-3 space-y-0.5">
+                          {p.phone ? (
+                            <div>
+                              <a href={`tel:${p.phone}`} className="font-semibold text-emerald-800 hover:underline">
+                                {p.phone}
+                              </a>
+                            </div>
+                          ) : (
+                            <div className="text-neutral-400">No phone</div>
+                          )}
+                          {p.email && <div className="text-neutral-500 font-mono text-[11px]">{p.email}</div>}
+                        </td>
+                        <td className="py-2.5 pr-3 space-y-0.5">
+                          {p.nok_name || p.nok_phone ? (
+                            <>
+                              <div className="font-semibold text-neutral-900">
+                                {p.nok_name || 'Emergency Contact'}
+                                {p.nok_relationship ? ` (${p.nok_relationship})` : ''}
+                              </div>
+                              {p.nok_phone && (
+                                <a href={`tel:${p.nok_phone}`} className="font-bold text-red-700 hover:underline">
+                                  {p.nok_phone}
+                                </a>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-neutral-400">Not set</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 text-neutral-700 max-w-xs whitespace-pre-line">
+                          {p.medical_notes ? (
+                            <span className="inline-block rounded bg-amber-50 border border-amber-200 px-2 py-0.5 text-amber-950">
+                              {p.medical_notes}
+                            </span>
+                          ) : (
+                            <span className="text-neutral-400">-</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       ) : (
         /* Training Attendance Tab */
         <div className="print:hidden space-y-6">

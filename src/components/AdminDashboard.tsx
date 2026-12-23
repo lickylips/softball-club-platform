@@ -45,6 +45,7 @@ interface Player {
   email?: string;
   is_admin?: number;
   is_captain?: number;
+  is_co_captain?: number;
   is_player_access?: number;
   committee_position?: string;
   is_active: number;
@@ -132,7 +133,7 @@ interface RosterTag {
   team_name: string;
   player_id: number;
   player_name: string;
-  role: 'player' | 'captain' | 'coach' | 'exemption' | 'visitor';
+  role: 'player' | 'captain' | 'co_captain' | 'coach' | 'exemption' | 'visitor';
 }
 
 export default function AdminDashboard({
@@ -218,6 +219,7 @@ export default function AdminDashboard({
   const [plHideBio, setPlHideBio] = useState(false);
   const [plIsAdmin, setPlIsAdmin] = useState(false);
   const [plIsCaptain, setPlIsCaptain] = useState(false);
+  const [plIsCoCaptain, setPlIsCoCaptain] = useState(false);
   const [plIsPlayerAccess, setPlIsPlayerAccess] = useState(true);
   const [plCommitteePos, setPlCommitteePos] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -230,7 +232,7 @@ export default function AdminDashboard({
   const [rtSeasonId, setRtSeasonId] = useState('');
   const [rtTeamId, setRtTeamId] = useState('');
   const [rtPlayerId, setRtPlayerId] = useState('');
-  const [rtRole, setRtRole] = useState<'player' | 'captain' | 'coach' | 'exemption' | 'visitor'>('player');
+  const [rtRole, setRtRole] = useState<'player' | 'captain' | 'co_captain' | 'coach' | 'exemption' | 'visitor'>('player');
   const [rtFilterPlayerId, setRtFilterPlayerId] = useState('');
   const [rtFilterSeasonId, setRtFilterSeasonId] = useState('');
 
@@ -654,6 +656,7 @@ export default function AdminDashboard({
     setPlHideBio(p.hide_bio === 1);
     setPlIsAdmin(p.is_admin === 1);
     setPlIsCaptain(p.is_captain === 1);
+    setPlIsCoCaptain(p.is_co_captain === 1);
     setPlIsPlayerAccess(p.is_player_access !== 0);
     setPlCommitteePos(p.committee_position || '');
     setRtPlayerId(String(p.id));
@@ -707,6 +710,7 @@ export default function AdminDashboard({
         hide_bio: plHideBio ? 1 : 0,
         is_admin: plIsAdmin ? 1 : 0,
         is_captain: plIsCaptain ? 1 : 0,
+        is_co_captain: plIsCoCaptain ? 1 : 0,
         is_player_access: plIsPlayerAccess ? 1 : 0,
         committee_position: plCommitteePos,
       }),
@@ -1731,6 +1735,14 @@ export default function AdminDashboard({
                         <label className="flex items-center gap-1.5">
                           <input
                             type="checkbox"
+                            checked={plIsCoCaptain}
+                            onChange={(e) => setPlIsCoCaptain(e.target.checked)}
+                          />
+                          Co-Captain / Asst. Captain
+                        </label>
+                        <label className="flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
                             checked={plIsAdmin}
                             onChange={(e) => setPlIsAdmin(e.target.checked)}
                           />
@@ -1843,7 +1855,12 @@ export default function AdminDashboard({
                                   Captain
                                 </span>
                               )}
-                              {p.email && p.is_admin !== 1 && !p.committee_position && p.is_captain !== 1 && p.is_player_access !== 0 && (
+                              {p.is_co_captain === 1 && p.is_captain !== 1 && (
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[10px] font-bold uppercase">
+                                  Co-Captain
+                                </span>
+                              )}
+                              {p.email && p.is_admin !== 1 && !p.committee_position && p.is_captain !== 1 && p.is_co_captain !== 1 && p.is_player_access !== 0 && (
                                 <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
                                   Player
                                 </span>
@@ -1927,6 +1944,7 @@ export default function AdminDashboard({
                     <select value={rtRole} onChange={(e) => setRtRole(e.target.value as RosterTag['role'])} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
                       <option value="player">Regular Squad Player</option>
                       <option value="captain">Captain</option>
+                      <option value="co_captain">Co-Captain / Assistant Captain</option>
                       <option value="coach">Coach</option>
                       <option value="exemption">Exemption</option>
                       <option value="visitor">Visitor</option>
