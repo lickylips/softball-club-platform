@@ -1,10 +1,12 @@
 import type { APIRoute } from 'astro';
+import { isEmailSendingConfigured, sendSignupAdminNotificationEmail } from '../../lib/email';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VALID_EXPERIENCE = new Set(['beginner', 'some', 'experienced', 'existing_member']);
 
-export const POST: APIRoute = async ({ locals, request }) => {
-  const db = locals.runtime?.env?.DB;
+export const POST: APIRoute = async ({ locals, request, url }) => {
+  const env = locals.runtime?.env;
+  const db = env?.DB;
   if (!db) {
     return new Response(JSON.stringify({ error: 'DB unbound' }), {
       status: 500,
@@ -145,6 +147,24 @@ export const POST: APIRoute = async ({ locals, request }) => {
       notes
     )
     .run();
+
+  if (isEmailSendingConfigured(env)) {
+    try {
+      await sendSignupAdminNotificationEmail(env, {
+        firstName,
+        lastName,
+        displayName,
+        email,
+        experienceLevel,
+        ballSize,
+        preferredPositions,
+        notes,
+        fallbackOrigin: url.origin,
+      });
+    } catch {
+      // Do not fail signup if notification email fails
+    }
+  }
 
   return new Response(
     JSON.stringify({

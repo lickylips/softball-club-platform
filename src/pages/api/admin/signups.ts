@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { canManageUsers } from '../../../lib/auth';
+import { isEmailSendingConfigured, sendSignupApprovedEmail } from '../../../lib/email';
 
 function slugify(text: string): string {
   return text
@@ -38,8 +39,9 @@ export const GET: APIRoute = async ({ locals }) => {
   });
 };
 
-export const POST: APIRoute = async ({ locals, request }) => {
-  const db = locals.runtime?.env?.DB;
+export const POST: APIRoute = async ({ locals, request, url }) => {
+  const env = locals.runtime?.env;
+  const db = env?.DB;
   if (!db) return new Response(JSON.stringify({ error: 'DB unbound' }), { status: 500 });
 
   if (!canManageUsers(locals.user?.role)) {
@@ -206,8 +208,31 @@ export const POST: APIRoute = async ({ locals, request }) => {
     .bind(assignedTeamId, playerId, reviewer, signup.id)
     .run();
 
+  let emailSent = false;
+  if (isEmailSendingConfigured(env)) {
+    try {
+      let teamName: string | null = null;
+      if (assignedTeamId) {
+        const tRow = await db
+          .prepare('SELECT name FROM teams WHERE id = ?1 LIMIT 1')
+          .bind(assignedTeamId)
+          .first<{ name: string }>();
+        teamName = tRow?.name ?? null;
+      }
+      const res = await sendSignupApprovedEmail(env, {
+        to: normalizedEmail,
+        firstName: signup.first_name,
+        teamName,
+        fallbackOrigin: url.origin,
+      });
+      emailSent = res.ok;
+    } catch {
+      // Do not fail approval if welcome email fails
+    }
+  }
+
   return new Response(
-    JSON.stringify({ ok: true, status: 'approved', player_id: playerId, team_id: assignedTeamId }),
+    JSON.stringify({ ok: true, status: 'approved', player_id: playerId, team_id: assignedTeamId, emailSent }),
     { headers: { 'Content-Type': 'application/json' } }
   );
 };
