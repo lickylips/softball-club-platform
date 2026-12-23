@@ -1,11 +1,18 @@
 import type { APIRoute } from 'astro';
 import { clubConfig } from '../../lib/clubConfig';
-import { timingSafeEqualStrings } from '../../lib/auth';
+import { canAccessCaptain, timingSafeEqualStrings } from '../../lib/auth';
 
 export const GET: APIRoute = async ({ locals, url }) => {
   const db = locals.runtime?.env?.DB;
   if (!db) return new Response(JSON.stringify({ error: 'DB unbound' }), { status: 500 });
+  if (!locals.user) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
 
+  const canManageOthers = canAccessCaptain(locals.user.role);
   const eventIdParam = url.searchParams.get('event_id');
 
   const eventsRes = await db
@@ -40,11 +47,13 @@ export const GET: APIRoute = async ({ locals, url }) => {
       : events[0]?.id ?? null;
 
   const [playersRes, clubTeamsRes] = await Promise.all([
-    db
-      .prepare(
-        'SELECT id, display_name, jersey_number, gender, ball_size FROM players WHERE is_active = 1 ORDER BY display_name ASC'
-      )
-      .all(),
+    canManageOthers
+      ? db
+          .prepare(
+            'SELECT id, display_name, jersey_number, gender, ball_size FROM players WHERE is_active = 1 ORDER BY display_name ASC'
+          )
+          .all()
+      : Promise.resolve({ results: [] }),
     db.prepare('SELECT id, name FROM teams WHERE is_club_team = 1 ORDER BY name ASC').all(),
   ]);
 
@@ -108,13 +117,23 @@ export const GET: APIRoute = async ({ locals, url }) => {
     }
   }
 
-  let signedInPlayerId: number | null = null;
+  let signedInPlayer: {
+    id: number;
+    display_name: string;
+    jersey_number: string;
+    gender: string;
+    ball_size: string;
+  } | null = null;
   if (locals.user?.email) {
-    const matchedPlayer = await db
-      .prepare("SELECT id FROM players WHERE LOWER(TRIM(COALESCE(email, ''))) = ?1 LIMIT 1")
+    signedInPlayer = await db
+      .prepare(
+        `SELECT id, display_name, jersey_number, gender, ball_size
+         FROM players
+         WHERE is_active = 1 AND LOWER(TRIM(COALESCE(email, ''))) = ?1
+         LIMIT 1`
+      )
       .bind(locals.user.email.trim().toLowerCase())
-      .first<{ id: number }>();
-    signedInPlayerId = matchedPlayer?.id ?? null;
+      .first();
   }
 
   return new Response(
@@ -125,7 +144,9 @@ export const GET: APIRoute = async ({ locals, url }) => {
       clubTeams: clubTeamsRes.results ?? [],
       rsvps,
       publishedLineup,
-      signedInPlayerId,
+      signedInPlayer,
+      signedInPlayerId: signedInPlayer?.id ?? null,
+      canManageOthers,
       requireJoinCode: Boolean(clubConfig.rsvp?.requireJoinCode),
     }),
     { headers: { 'Content-Type': 'application/json' } }
@@ -136,19 +157,46 @@ export const POST: APIRoute = async ({ locals, request }) => {
   const db = locals.runtime?.env?.DB;
   const env = locals.runtime?.env;
   if (!db) return new Response(JSON.stringify({ error: 'DB unbound' }), { status: 500 });
+  if (!locals.user) {
+    return new Response(JSON.stringify({ error: 'Please sign in to RSVP.' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
 
   const body = (await request.json()) as {
     event_id: number;
-    player_id: number;
+    player_id?: number;
     status: 'in' | 'out' | 'maybe';
     note?: string;
     join_code?: string;
   };
 
-  if (!body.event_id || !body.player_id || !['in', 'out', 'maybe'].includes(body.status)) {
-    return new Response(JSON.stringify({ error: 'event_id, player_id, and valid status required' }), {
+  if (!body.event_id || !['in', 'out', 'maybe'].includes(body.status)) {
+    return new Response(JSON.stringify({ error: 'event_id and valid status required' }), {
       status: 400,
+      headers: { 'Content-Type': 'application/json' },
     });
+  }
+
+  const matchedPlayer = await db
+    .prepare(
+      "SELECT id FROM players WHERE is_active = 1 AND LOWER(TRIM(COALESCE(email, ''))) = ?1 LIMIT 1"
+    )
+    .bind(locals.user.email.trim().toLowerCase())
+    .first<{ id: number }>();
+
+  const canManageOthers = canAccessCaptain(locals.user.role);
+  const targetPlayerId =
+    canManageOthers && body.player_id ? Number(body.player_id) : matchedPlayer?.id ?? null;
+
+  if (!targetPlayerId) {
+    return new Response(
+      JSON.stringify({
+        error: 'Your account is not linked to an active player profile. Ask a club admin to link your email.',
+      }),
+      { status: 403, headers: { 'Content-Type': 'application/json' } }
+    );
   }
 
   if (clubConfig.rsvp?.requireJoinCode && env?.RSVP_JOIN_CODE) {
@@ -182,7 +230,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
          note = excluded.note,
          updated_at = datetime('now')`
     )
-    .bind(body.event_id, body.player_id, body.status, (body.note || '').slice(0, 140))
+    .bind(body.event_id, targetPlayerId, body.status, (body.note || '').slice(0, 140))
     .run();
 
   return new Response(JSON.stringify({ ok: true }), {

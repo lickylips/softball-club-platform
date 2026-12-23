@@ -2,7 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { clubConfig } from '../lib/clubConfig';
 
-const next = Astro.url.searchParams.get('next') || '/captain';
+const next = Astro.url.searchParams.get('next') || '';
 const error = Astro.url.searchParams.get('error');
 const env = Astro.locals.runtime?.env;
 const hasGoogle = Boolean(env?.GOOGLE_CLIENT_ID);
@@ -21,7 +21,7 @@ const hasGithub = Boolean(env?.GITHUB_CLIENT_ID);
     {error && (
       <div class="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
         {error === 'not_allowed'
-          ? 'Your email is not on this club allowlist. Ask a club admin to add your email.'
+          ? 'Your email is not approved for club access yet. Submit the Player Sign-Up form below and a club admin will approve your account.'
           : 'Sign-in failed or was cancelled. Please try again.'}
       </div>
     )}
@@ -38,6 +38,19 @@ const hasGithub = Boolean(env?.GITHUB_CLIENT_ID);
         class={`touch-target w-full flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-semibold bg-neutral-900 text-white hover:bg-neutral-800 ${!hasGithub ? 'opacity-60' : ''}`}
       >
         Continue with GitHub
+      </a>
+    </div>
+
+    <div class="mt-6 pt-5 border-t border-neutral-200 text-center space-y-2">
+      <p class="text-xs text-neutral-600">
+        New player or don&apos;t have access yet?
+      </p>
+      <a
+        href="/signup"
+        class="touch-target inline-flex w-full items-center justify-center rounded-lg px-4 py-2.5 text-sm font-bold text-neutral-950 hover:opacity-95"
+        style="background-color: var(--club-accent);"
+      >
+        Request Player Sign-Up
       </a>
     </div>
 

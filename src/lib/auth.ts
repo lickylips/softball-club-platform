@@ -123,7 +123,7 @@ export async function createSession(
   db: D1Database,
   email: string,
   role: UserRole,
-  ttlDays = 14
+  ttlDays = 90
 ): Promise<{ token: string; expiresAt: string }> {
   const token = randomToken(32);
   const tokenHash = await sha256Hex(token);

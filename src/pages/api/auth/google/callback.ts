@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import {
+  canAccessCaptain,
   createSession,
   OAUTH_STATE_COOKIE,
   resolveUserRole,
@@ -80,9 +81,10 @@ export const GET: APIRoute = async ({ locals, url, cookies, redirect }) => {
     expires: new Date(session.expiresAt),
   });
 
+  const defaultNext = canAccessCaptain(role) ? '/captain' : '/rsvp';
   const safeNext =
     stored.next && stored.next.startsWith('/') && !stored.next.startsWith('//')
       ? stored.next
-      : '/captain';
+      : defaultNext;
   return redirect(safeNext);
 };

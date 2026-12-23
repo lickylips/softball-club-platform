@@ -50,13 +50,14 @@ interface PublishedLineup {
   }>;
 }
 
-const STORAGE_PLAYER_KEY = 'scp_player_id';
 const STORAGE_CODE_KEY = 'scp_join_code';
 
 export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: string }) {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [selectedEventId, setSelectedEventId] = useState(initialEventId || '');
   const [players, setPlayers] = useState<PlayerItem[]>([]);
+  const [signedInPlayer, setSignedInPlayer] = useState<PlayerItem | null>(null);
+  const [canManageOthers, setCanManageOthers] = useState(false);
   const [clubTeams, setClubTeams] = useState<Array<{ id: number; name: string }>>([]);
   const [rsvps, setRsvps] = useState<RsvpRow[]>([]);
   const [publishedLineup, setPublishedLineup] = useState<PublishedLineup | null>(null);
@@ -72,9 +73,7 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
   const [isError, setIsError] = useState(false);
 
   useEffect(() => {
-    const savedPlayer = localStorage.getItem(STORAGE_PLAYER_KEY);
     const savedCode = localStorage.getItem(STORAGE_CODE_KEY);
-    if (savedPlayer) setMyPlayerId(savedPlayer);
     if (savedCode) setJoinCode(savedCode);
   }, []);
 
@@ -91,11 +90,13 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
         setSelectedEventId(nextSelected);
       }
       setPlayers(data.players || []);
+      setSignedInPlayer(data.signedInPlayer || null);
+      setCanManageOthers(Boolean(data.canManageOthers));
       setClubTeams(data.clubTeams || []);
       setRsvps(data.rsvps || []);
       setPublishedLineup(data.publishedLineup || null);
       setRequireJoinCode(Boolean(data.requireJoinCode));
-      if (data.signedInPlayerId && !evId) {
+      if (data.signedInPlayerId && (!myPlayerId || !data.canManageOthers)) {
         setMyPlayerId(String(data.signedInPlayerId));
       }
     } finally {
@@ -114,7 +115,6 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
 
   const handleSelectPlayer = (val: string) => {
     setMyPlayerId(val);
-    localStorage.setItem(STORAGE_PLAYER_KEY, val);
     if (val) setSwitchingPlayer(false);
   };
 
@@ -158,7 +158,10 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
   const inBigBall = inList.filter((r) => r.ball_size === '12' || (!r.ball_size && r.gender === 'M')).length;
   const inSmallBall = inList.filter((r) => r.ball_size === '11' || (!r.ball_size && r.gender === 'F')).length;
   const selectedEvent = events.find((ev) => String(ev.id) === selectedEventId);
-  const myPlayer = players.find((p) => String(p.id) === myPlayerId);
+  const myPlayer =
+    (signedInPlayer && String(signedInPlayer.id) === myPlayerId ? signedInPlayer : null) ||
+    players.find((p) => String(p.id) === myPlayerId) ||
+    signedInPlayer;
 
   const formatEventOption = (ev: EventItem) => {
     const d = new Date(ev.start_time);
@@ -241,36 +244,44 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
 
         <div>
           <label className="block text-xs font-bold uppercase text-neutral-500 mb-1">
-            Who Are You?
+            Signed-In Player
           </label>
-          {myPlayer && !switchingPlayer ? (
+          {myPlayer && (!canManageOthers || !switchingPlayer) ? (
             <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-sm">
               <span className="font-bold text-emerald-950">
                 RSVPing as {myPlayer.display_name}
                 {myPlayer.jersey_number ? ` #${myPlayer.jersey_number}` : ''}
               </span>
-              <button
-                type="button"
-                onClick={() => setSwitchingPlayer(true)}
-                className="text-xs font-bold underline text-neutral-700 hover:text-neutral-950"
-              >
-                Switch player
-              </button>
+              {canManageOthers && (
+                <button
+                  type="button"
+                  onClick={() => setSwitchingPlayer(true)}
+                  className="text-xs font-bold underline text-neutral-700 hover:text-neutral-950"
+                >
+                  RSVP for another player
+                </button>
+              )}
             </div>
-          ) : (
+          ) : canManageOthers ? (
             <select
-              aria-label="Pick your name from the squad"
+              aria-label="Pick a player from the squad"
               value={myPlayerId}
               onChange={(e) => handleSelectPlayer(e.target.value)}
               className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-3 text-sm font-semibold"
             >
-              <option value="">-- Pick your name from the squad --</option>
+              <option value="">-- Pick a player from the squad --</option>
               {players.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.display_name} {p.jersey_number ? `#${p.jersey_number}` : ''}
                 </option>
               ))}
             </select>
+          ) : (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+              {loading
+                ? 'Loading your player profile...'
+                : 'Your signed-in email is not linked to an active player profile yet. Ask a club admin to link your account.'}
+            </div>
           )}
         </div>
 

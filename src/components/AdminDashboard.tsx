@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Users, ClipboardList, FileText, Plus, Save, ShieldCheck, Trash2, MapPin, Pencil, Upload } from 'lucide-react';
+import { Calendar, Users, ClipboardList, FileText, Plus, Save, ShieldCheck, Trash2, MapPin, Pencil, Upload, UserPlus, Check, X } from 'lucide-react';
 import BoxScoreEditor from './BoxScoreEditor';
 
 interface Season {
@@ -95,7 +95,28 @@ interface BoxScoreRow {
   p_bb: number;
 }
 
-type Tab = 'fixtures' | 'teams' | 'roster' | 'boxscores' | 'reports' | 'access';
+type Tab = 'fixtures' | 'teams' | 'roster' | 'signups' | 'boxscores' | 'reports' | 'access';
+
+interface PlayerSignup {
+  id: number;
+  first_name: string;
+  last_name: string;
+  display_name: string;
+  email: string;
+  gender: string;
+  ball_size: string;
+  preferred_positions: string;
+  experience_level: string;
+  notes: string;
+  status: 'pending' | 'approved' | 'rejected';
+  assigned_team_id: number | null;
+  assigned_team_name?: string | null;
+  linked_player_id: number | null;
+  linked_player_name?: string | null;
+  reviewed_by: string;
+  reviewed_at: string | null;
+  created_at: string;
+}
 
 interface AccessUser {
   email: string;
@@ -133,6 +154,11 @@ export default function AdminDashboard({
   const [reports, setReports] = useState<MatchReport[]>([]);
   const [configAdmins, setConfigAdmins] = useState<string[]>([]);
   const [accessUsers, setAccessUsers] = useState<AccessUser[]>([]);
+  const [signups, setSignups] = useState<PlayerSignup[]>([]);
+  const [signupTeamChoice, setSignupTeamChoice] = useState<Record<number, string>>({});
+  const [signupSeasonChoice, setSignupSeasonChoice] = useState<Record<number, string>>({});
+  const [signupLinkPlayerChoice, setSignupLinkPlayerChoice] = useState<Record<number, string>>({});
+  const [processingSignupId, setProcessingSignupId] = useState<number | null>(null);
 
   // Access allowlist form
   const [accEmail, setAccEmail] = useState('');
@@ -250,11 +276,62 @@ export default function AdminDashboard({
         setRosterTags(rtData.rosters || []);
       }
       if (userRole === 'admin') {
-        const uRes = await fetch('/api/admin/users');
+        const [uRes, sRes] = await Promise.all([
+          fetch('/api/admin/users'),
+          fetch('/api/admin/signups'),
+        ]);
         if (uRes.ok) {
           const uData = await uRes.json();
           setConfigAdmins(uData.configAdmins || []);
           setAccessUsers(uData.users || []);
+        }
+        if (sRes.ok) {
+          const sData = await sRes.json();
+          const loadedSignups: PlayerSignup[] = sData.signups || [];
+          setSignups(loadedSignups);
+
+          const trainingTeam = (data.teams || []).find(
+            (t: Team) => t.is_club_team === 1 && t.name.toLowerCase().includes('training')
+          );
+          const defaultTeamId = trainingTeam
+            ? String(trainingTeam.id)
+            : firstClubTeam
+              ? String(firstClubTeam.id)
+              : '';
+          const defaultSeasonId = (data.seasons || []).length > 0 ? String(data.seasons[0].id) : '';
+          const allPlayers: Player[] = data.players || [];
+
+          setSignupTeamChoice((prev) => {
+            const next = { ...prev };
+            loadedSignups.forEach((sg) => {
+              if (next[sg.id] === undefined) next[sg.id] = defaultTeamId;
+            });
+            return next;
+          });
+          setSignupSeasonChoice((prev) => {
+            const next = { ...prev };
+            loadedSignups.forEach((sg) => {
+              if (next[sg.id] === undefined) next[sg.id] = defaultSeasonId;
+            });
+            return next;
+          });
+          setSignupLinkPlayerChoice((prev) => {
+            const next = { ...prev };
+            loadedSignups.forEach((sg) => {
+              if (next[sg.id] === undefined) {
+                const fn = sg.first_name.trim().toLowerCase();
+                const ln = sg.last_name.trim().toLowerCase();
+                const match = allPlayers.find(
+                  (p) =>
+                    p.is_active === 1 &&
+                    p.first_name.trim().toLowerCase() === fn &&
+                    (!ln || p.last_name.trim().toLowerCase() === ln)
+                );
+                next[sg.id] = match ? String(match.id) : '';
+              }
+            });
+            return next;
+          });
         }
       }
     } catch (err) {
@@ -280,6 +357,38 @@ export default function AdminDashboard({
     setNotice(msg);
     setTimeout(() => setNotice(''), 4000);
   };
+
+  const handleReviewSignup = async (signupId: number, action: 'approve' | 'reject') => {
+    setProcessingSignupId(signupId);
+    try {
+      const teamIdVal = signupTeamChoice[signupId];
+      const seasonIdVal = signupSeasonChoice[signupId];
+      const existingPlayerIdVal = signupLinkPlayerChoice[signupId];
+      const res = await fetch('/api/admin/signups', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          signup_id: signupId,
+          action,
+          team_id: action === 'approve' && teamIdVal ? Number(teamIdVal) : null,
+          season_id: action === 'approve' && seasonIdVal ? Number(seasonIdVal) : null,
+          existing_player_id: action === 'approve' && existingPlayerIdVal ? Number(existingPlayerIdVal) : null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        flash(action === 'approve' ? 'Player approved and access enabled!' : 'Sign-up request rejected.');
+        await loadAll();
+      } else {
+        flash(data.error || 'Error updating sign-up request');
+      }
+    } finally {
+      setProcessingSignupId(null);
+    }
+  };
+
+  const pendingSignups = signups.filter((s) => s.status === 'pending');
+  const reviewedSignups = signups.filter((s) => s.status !== 'pending');
 
   const clubTeamsList = teams.filter((t) => t.is_club_team === 1);
   const opponentTeamsList = teams.filter((t) => t.is_club_team === 0);
@@ -846,6 +955,21 @@ export default function AdminDashboard({
           >
             <Users size={16} /> Roster &amp; Access
           </button>
+          {userRole === 'admin' && (
+            <button
+              type="button"
+              onClick={() => setTab('signups')}
+              className={tabClass('signups')}
+              style={tab === 'signups' ? { backgroundColor: 'var(--club-accent)' } : undefined}
+            >
+              <UserPlus size={16} /> Sign-Ups
+              {pendingSignups.length > 0 && (
+                <span className="ml-1 px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-red-600 text-white">
+                  {pendingSignups.length}
+                </span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setTab('boxscores')}
@@ -2065,6 +2189,210 @@ export default function AdminDashboard({
                   ))}
                 </ul>
               </div>
+            </div>
+          )}
+
+          {tab === 'signups' && userRole === 'admin' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-xl border border-neutral-200 p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="club-heading text-xl font-bold" style={{ color: 'var(--club-primary)' }}>
+                      Pending Player Sign-Ups ({pendingSignups.length})
+                    </h2>
+                    <p className="text-xs text-neutral-500">
+                      Approve new players (or link an existing roster player&apos;s email) and assign them to a squad such as Navan Dragons Training.
+                    </p>
+                  </div>
+                  <a
+                    href="/signup"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-bold underline"
+                    style={{ color: 'var(--club-primary)' }}
+                  >
+                    Open Public Sign-Up Form ↗
+                  </a>
+                </div>
+
+                {pendingSignups.length === 0 ? (
+                  <p className="text-sm text-neutral-500 py-4">No pending player sign-ups right now.</p>
+                ) : (
+                  <div className="space-y-4">
+                    {pendingSignups.map((sg) => {
+                      const isBusy = processingSignupId === sg.id;
+                      const linkedVal = signupLinkPlayerChoice[sg.id] || '';
+                      return (
+                        <div
+                          key={sg.id}
+                          className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 space-y-3"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <div className="font-bold text-base text-neutral-900">
+                                {sg.first_name} {sg.last_name}
+                                {sg.display_name && sg.display_name !== `${sg.first_name} ${sg.last_name}`.trim()
+                                  ? ` (${sg.display_name})`
+                                  : ''}
+                              </div>
+                              <div className="text-xs text-neutral-600 font-mono">{sg.email}</div>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                              <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-900 uppercase">
+                                {sg.experience_level.replace('_', ' ')}
+                              </span>
+                              {sg.ball_size && (
+                                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900">
+                                  {sg.ball_size}&quot; Ball
+                                </span>
+                              )}
+                              <span className="px-2 py-0.5 rounded bg-neutral-200 text-neutral-700">
+                                {sg.created_at.slice(0, 10)}
+                              </span>
+                            </div>
+                          </div>
+
+                          {(sg.preferred_positions || sg.notes) && (
+                            <div className="text-xs text-neutral-700 space-y-1 bg-white rounded-lg border border-neutral-200 p-2.5">
+                              {sg.preferred_positions && (
+                                <div>
+                                  <span className="font-bold">Positions:</span> {sg.preferred_positions}
+                                </div>
+                              )}
+                              {sg.notes && (
+                                <div>
+                                  <span className="font-bold">Notes:</span> {sg.notes}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="grid sm:grid-cols-3 gap-2.5 pt-1">
+                            <div>
+                              <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
+                                Roster Action
+                              </label>
+                              <select
+                                value={linkedVal}
+                                onChange={(e) =>
+                                  setSignupLinkPlayerChoice((prev) => ({ ...prev, [sg.id]: e.target.value }))
+                                }
+                                className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-2 text-xs font-semibold"
+                              >
+                                <option value="">+ Create New Player</option>
+                                {players
+                                  .filter((p) => p.is_active === 1)
+                                  .map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                      Link to: {p.first_name} {p.last_name} ({p.display_name})
+                                      {p.email ? ' [has email]' : ''}
+                                    </option>
+                                  ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
+                                Assign to Team
+                              </label>
+                              <select
+                                value={signupTeamChoice[sg.id] ?? ''}
+                                onChange={(e) =>
+                                  setSignupTeamChoice((prev) => ({ ...prev, [sg.id]: e.target.value }))
+                                }
+                                className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-2 text-xs font-semibold"
+                              >
+                                <option value="">No team assignment yet</option>
+                                {clubTeamsList.map((t) => (
+                                  <option key={t.id} value={t.id}>
+                                    {t.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">
+                                Season
+                              </label>
+                              <select
+                                value={signupSeasonChoice[sg.id] ?? ''}
+                                onChange={(e) =>
+                                  setSignupSeasonChoice((prev) => ({ ...prev, [sg.id]: e.target.value }))
+                                }
+                                className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-2 text-xs font-semibold"
+                              >
+                                {seasons.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleReviewSignup(sg.id, 'approve')}
+                              className="touch-target px-4 py-2 rounded-lg text-xs font-extrabold text-white inline-flex items-center gap-1.5 hover:opacity-95 disabled:opacity-50"
+                              style={{ backgroundColor: 'var(--club-primary)' }}
+                            >
+                              <Check size={15} /> {linkedVal ? 'Link & Approve Player' : 'Approve & Add Player'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleReviewSignup(sg.id, 'reject')}
+                              className="touch-target px-4 py-2 rounded-lg text-xs font-bold text-red-700 bg-red-50 border border-red-200 inline-flex items-center gap-1.5 hover:bg-red-100 disabled:opacity-50"
+                            >
+                              <X size={15} /> Reject
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {reviewedSignups.length > 0 && (
+                <div className="bg-white rounded-xl border border-neutral-200 p-6">
+                  <h3 className="club-heading text-lg font-bold mb-3" style={{ color: 'var(--club-primary)' }}>
+                    Recent Sign-Up History ({reviewedSignups.length})
+                  </h3>
+                  <ul className="divide-y divide-neutral-200 text-xs max-h-80 overflow-y-auto">
+                    {reviewedSignups.map((sg) => (
+                      <li key={sg.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-bold text-neutral-900">
+                            {sg.first_name} {sg.last_name}
+                          </span>{' '}
+                          <span className="text-neutral-500 font-mono">({sg.email})</span>
+                          {sg.assigned_team_name && (
+                            <span className="ml-2 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-semibold">
+                              {sg.assigned_team_name}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded font-bold uppercase ${
+                              sg.status === 'approved'
+                                ? 'bg-emerald-100 text-emerald-900'
+                                : 'bg-red-100 text-red-800'
+                            }`}
+                          >
+                            {sg.status}
+                          </span>
+                          <span className="text-neutral-400">
+                            {sg.reviewed_at ? sg.reviewed_at.slice(0, 10) : sg.created_at.slice(0, 10)}
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
 

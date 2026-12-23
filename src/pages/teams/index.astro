@@ -24,18 +24,31 @@ if (db) {
               (SELECT MAX(s.year)
                FROM events e JOIN seasons s ON s.id = e.season_id
                WHERE e.team_id = t.id) AS latest_year,
-              (SELECT COUNT(DISTINCT bs.player_id)
-               FROM box_scores bs
-               JOIN events e ON e.id = bs.event_id
-               JOIN seasons s ON s.id = e.season_id
-               WHERE bs.team_id = t.id
-                 AND s.year = (
-                   SELECT MAX(s2.year)
-                   FROM box_scores bs2
-                   JOIN events e2 ON e2.id = bs2.event_id
-                   JOIN seasons s2 ON s2.id = e2.season_id
-                   WHERE bs2.team_id = t.id
-                 )) AS player_count
+              (SELECT COUNT(DISTINCT pid) FROM (
+                 SELECT bs.player_id AS pid
+                 FROM box_scores bs
+                 JOIN events e ON e.id = bs.event_id
+                 JOIN seasons s ON s.id = e.season_id
+                 WHERE bs.team_id = t.id
+                   AND s.year = (
+                     SELECT MAX(s2.year)
+                     FROM box_scores bs2
+                     JOIN events e2 ON e2.id = bs2.event_id
+                     JOIN seasons s2 ON s2.id = e2.season_id
+                     WHERE bs2.team_id = t.id
+                   )
+                 UNION
+                 SELECT tr.player_id AS pid
+                 FROM team_rosters tr
+                 JOIN seasons s3 ON s3.id = tr.season_id
+                 WHERE tr.team_id = t.id
+                   AND s3.year = (
+                     SELECT MAX(s4.year)
+                     FROM team_rosters tr2
+                     JOIN seasons s4 ON s4.id = tr2.season_id
+                     WHERE tr2.team_id = t.id
+                   )
+               )) AS player_count
        FROM teams t
        WHERE t.is_club_team = 1
        ORDER BY t.name ASC`

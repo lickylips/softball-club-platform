@@ -1,0 +1,9 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PlayerSignupForm from '../components/PlayerSignupForm';
+import { clubConfig } from '../lib/clubConfig';
+---
+
+<BaseLayout title={`Player Sign-Up | ${clubConfig.club.name}`}>
+  <PlayerSignupForm client:load clubName={clubConfig.club.name} />
+</BaseLayout>
