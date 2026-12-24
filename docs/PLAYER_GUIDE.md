@@ -33,3 +33,13 @@ You can add the club website to your phone's home screen so it opens like a nati
 ## 5. Helping Score a Game
 
 Any signed-in player can help keep score live at `/scorekeeper` and hand off mid-game to another teammate. See [SCOREKEEPER_GUIDE.md](./SCOREKEEPER_GUIDE.md) for the quick-pad walkthrough.
+
+---
+
+## My Profile, Private Emergency Info & Walk-Up Songs
+
+Once signed in, open **My Profile** (`/profile`) from the top navigation bar or from the `/rsvp` page to manage your own details:
+
+- **Private Contact & Emergency Info:** Update your full name, sign-in email, mobile phone, Next of Kin (name, relationship, emergency phone), and optional medical/allergy notes. These details are **never shown on the public website** and are only visible to club captains, co-captains, and admins.
+- **Public Club Profile:** Update your display name, jersey number, ball size, preferred positions, short bio, and public visibility toggles (`hide_stats`, `hide_games`, `hide_bio`). Match stats and team assignments are read-only and managed by captains and admins.
+- **Walk-Up Song (YouTube):** Paste any YouTube link (standard, `youtu.be`, YouTube Music, or Shorts) and an optional **Start From** timestamp (e.g. `0:45`, or auto-extracted from a `?t=` link), then hit **Test Preview** before saving. When the captain publishes the matchday lineup, your walk-up song is automatically loaded onto the **Matchday Walk-Up Soundboard** on `/rsvp` and in Captain Hub.

@@ -64,3 +64,22 @@ If the game was scored on paper (or needs pitching/stat edits after live scoring
 1. Open the **Training Check-In** tab.
 2. Select an existing training session at the top, or use **+ Start a New Training Session** (title, `YYYY-MM-DD`, `HH:MM`, and venue) to create tonight's session on the spot.
 3. Tap each player's tile to check them in (updates immediately without reloading the page). Attendance feeds the **Most Trained** leaderboard on `/stats`.
+
+---
+
+## Lineup Walk-Up Soundboard
+
+Whenever you have a batting order built in the **Lineup Builder** (and on the published lineup on `/rsvp`), the **Lineup Walk-Up Soundboard** appears directly below the Dugout Diamond Board:
+
+- Tap any batter's tile to immediately launch their YouTube walk-up song starting at their chosen `mm:ss` timestamp (great over a dugout Bluetooth speaker).
+- Use the **Auto-Stop** dropdown (`15s`, `20s`, `30s`, or `Off`) so walk-up clips automatically stop before the first pitch, or tap the red **Stop** button anytime.
+- The soundboard is automatically hidden when printing the 2-up Softball Leinster lineup cards.
+
+---
+
+## Private Contacts & Next of Kin (Captains & Co-Captains)
+
+Both **Captains** and **Co-Captains / Assistant Captains** have access to the **Contacts & NOK** tab in Captain Hub (`/captain`):
+
+- Search any player by name to view their full legal name, clickable mobile number, email, Next of Kin emergency contact (with clickable emergency phone number), and any medical/allergy notes they saved in `/profile`.
+- Keep this information confidential; it is strictly for matchday safety and club management.
