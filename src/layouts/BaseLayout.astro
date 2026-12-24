@@ -59,6 +59,13 @@ const navLinks = [
     <link rel="icon" type="image/png" href={clubConfig.club.logoPath} />
     <link rel="apple-touch-icon" href={clubConfig.club.logoPath} />
     <title>{title}</title>
+    {clubConfig.club.cloudflareWebAnalyticsToken && (
+      <script
+        defer
+        src="https://static.cloudflareinsights.com/beacon.min.js"
+        data-cf-beacon={JSON.stringify({ token: clubConfig.club.cloudflareWebAnalyticsToken })}
+      ></script>
+    )}
   </head>
   <body class="min-h-screen flex flex-col bg-neutral-50 text-neutral-900 print:bg-white">
     <a

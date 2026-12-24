@@ -20,6 +20,7 @@ export interface ClubConfig {
     logoPath: string;
     shopUrl: string;
     shopLabel: string;
+    cloudflareWebAnalyticsToken?: string;
   };
   theme: {
     primary: string;
