@@ -175,21 +175,6 @@ async function sendTransactionalEmail(
     env?.MAGIC_LINK_FROM_EMAIL?.trim() ||
     (clubConfig.club.domain ? `noreply@${clubConfig.club.domain}` : clubConfig.club.contactEmail);
 
-  if (env?.SEND_EMAIL) {
-    try {
-      await env.SEND_EMAIL.send({
-        from: { email: fromEmail, name: clubName },
-        to,
-        subject,
-        html,
-        text,
-      });
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : 'Cloudflare Email send failed' };
-    }
-  }
-
   if (env?.RESEND_API_KEY) {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -210,6 +195,21 @@ async function sendTransactionalEmail(
       return { ok: false, error: `Email provider error (${res.status}): ${errText.slice(0, 120)}` };
     }
     return { ok: true };
+  }
+
+  if (env?.SEND_EMAIL) {
+    try {
+      await env.SEND_EMAIL.send({
+        from: { email: fromEmail, name: clubName },
+        to,
+        subject,
+        html,
+        text,
+      });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Cloudflare Email send failed' };
+    }
   }
 
   return { ok: false, error: 'Email sending is not configured on this site yet.' };
