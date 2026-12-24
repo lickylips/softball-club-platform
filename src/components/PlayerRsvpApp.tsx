@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Check, HelpCircle, X, Users } from 'lucide-react';
 import { clubConfig } from '../lib/clubConfig';
 import DugoutLineupBoard from './DugoutLineupBoard';
+import WalkupSoundboard from './WalkupSoundboard';
 
 interface EventItem {
   id: number;
@@ -47,6 +48,8 @@ interface PublishedLineup {
     display_name: string;
     jersey_number: string;
     ball_size?: string;
+    walkup_song_url?: string;
+    walkup_song_start?: number;
   }>;
 }
 
@@ -522,6 +525,7 @@ export default function PlayerRsvpApp({ initialEventId }: { initialEventId?: str
               </div>
             )}
           </div>
+          <WalkupSoundboard slots={publishedLineup.slots} title="Matchday Walk-Up Soundboard" />
         </div>
       )}
     </div>

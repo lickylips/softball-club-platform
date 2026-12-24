@@ -105,7 +105,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       const slotsRes = await db
         .prepare(
           `SELECT ls.batting_order, ls.player_id, ls.role, ls.fielding_position, ls.swap_position, ls.sub_inning,
-                  p.display_name, p.jersey_number, p.gender, p.ball_size
+                  p.display_name, p.jersey_number, p.gender, p.ball_size, p.walkup_song_url, p.walkup_song_start
            FROM lineup_slots ls
            JOIN players p ON p.id = ls.player_id
            WHERE ls.lineup_id = ?1

@@ -23,6 +23,7 @@ import {
 import { clubConfig } from '../lib/clubConfig';
 import DugoutLineupBoard from './DugoutLineupBoard';
 import BoxScoreEditor from './BoxScoreEditor';
+import WalkupSoundboard from './WalkupSoundboard';
 
 interface MatchdayEvent {
   id: number;
@@ -54,6 +55,8 @@ interface EnrichedPlayer {
   medical_notes?: string;
   is_captain?: number;
   is_co_captain?: number;
+  walkup_song_url?: string;
+  walkup_song_start?: number;
   games: number;
   bench_starts: number;
   avg: number;
@@ -951,6 +954,24 @@ export default function CaptainDashboard({ userEmail, clubName, jotformUrl }: Pr
                 accentColor={clubConfig.theme.accent}
               />
             </div>
+          )}
+
+          {(lineup.length > 0 || bench.length > 0) && (
+            <WalkupSoundboard
+              title="Lineup Walk-Up Soundboard"
+              slots={[...lineup, ...bench].map((s, idx) => {
+                const ep = playerMap.get(s.player_id);
+                return {
+                  batting_order: idx + 1,
+                  player_id: s.player_id,
+                  display_name: s.display_name,
+                  jersey_number: s.jersey_number,
+                  role: s.role,
+                  walkup_song_url: ep?.walkup_song_url || '',
+                  walkup_song_start: ep?.walkup_song_start || 0,
+                };
+              })}
+            />
           )}
 
           {/* Printable Landscape 2-Up Side-by-Side Softball Leinster Umpire & Opposing Captain Lineup Card */}

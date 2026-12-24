@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Save, ShieldCheck, User } from 'lucide-react';
+import { Lock, Music, Play, Save, ShieldCheck, Square, User } from 'lucide-react';
+import {
+  buildYouTubeEmbedUrl,
+  extractYouTubeStartSeconds,
+  extractYouTubeVideoId,
+  formatStartTime,
+  parseStartTimeSeconds,
+} from '../lib/youtube';
 
 interface TeamEntry {
   season_year: number;
@@ -25,6 +32,9 @@ export default function PlayerProfileApp() {
   const [gender, setGender] = useState<'' | 'M' | 'F'>('');
   const [preferredPositions, setPreferredPositions] = useState('');
   const [bioMarkdown, setBioMarkdown] = useState('');
+  const [walkupSongUrl, setWalkupSongUrl] = useState('');
+  const [walkupSongStartInput, setWalkupSongStartInput] = useState('');
+  const [previewingWalkup, setPreviewingWalkup] = useState(false);
   const [hideStats, setHideStats] = useState(false);
   const [hideGames, setHideGames] = useState(false);
   const [hideBio, setHideBio] = useState(false);
@@ -60,6 +70,8 @@ export default function PlayerProfileApp() {
           setGender(p.gender || '');
           setPreferredPositions(p.preferred_positions || '');
           setBioMarkdown(p.bio_markdown || '');
+          setWalkupSongUrl(p.walkup_song_url || '');
+          setWalkupSongStartInput(p.walkup_song_start ? formatStartTime(Number(p.walkup_song_start)) : '');
           setHideStats(p.hide_stats === 1);
           setHideGames(p.hide_games === 1);
           setHideBio(p.hide_bio === 1);
@@ -93,6 +105,8 @@ export default function PlayerProfileApp() {
           gender,
           preferred_positions: preferredPositions,
           bio_markdown: bioMarkdown,
+          walkup_song_url: walkupSongUrl,
+          walkup_song_start: parseStartTimeSeconds(walkupSongStartInput),
           hide_stats: hideStats ? 1 : 0,
           hide_games: hideGames ? 1 : 0,
           hide_bio: hideBio ? 1 : 0,
@@ -393,6 +407,86 @@ export default function PlayerProfileApp() {
             placeholder="A quick line about yourself for your club profile page..."
             className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
           />
+        </div>
+
+        {/* Walk-Up Song */}
+        <div className="pt-3 border-t border-neutral-100 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
+              <Music size={14} style={{ color: 'var(--club-primary)' }} /> Walk-Up Song (Optional)
+            </h3>
+            {extractYouTubeVideoId(walkupSongUrl) && (
+              <button
+                type="button"
+                onClick={() => setPreviewingWalkup((v) => !v)}
+                className="text-xs font-bold px-2.5 py-1 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-900 inline-flex items-center gap-1 hover:bg-emerald-100"
+              >
+                {previewingWalkup ? (
+                  <>
+                    <Square size={11} fill="currentColor" /> Stop Preview
+                  </>
+                ) : (
+                  <>
+                    <Play size={11} fill="currentColor" /> Test Preview
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+          <div className="grid sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold uppercase text-neutral-500 mb-1">
+                YouTube URL
+              </label>
+              <input
+                type="url"
+                value={walkupSongUrl}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setWalkupSongUrl(val);
+                  setPreviewingWalkup(false);
+                  if (!walkupSongStartInput.trim()) {
+                    const urlStart = extractYouTubeStartSeconds(val);
+                    if (urlStart > 0) setWalkupSongStartInput(formatStartTime(urlStart));
+                  }
+                }}
+                placeholder="https://youtu.be/... or https://www.youtube.com/watch?v=..."
+                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase text-neutral-500 mb-1">
+                Start From (mm:ss)
+              </label>
+              <input
+                value={walkupSongStartInput}
+                onChange={(e) => {
+                  setWalkupSongStartInput(e.target.value);
+                  setPreviewingWalkup(false);
+                }}
+                placeholder="e.g. 0:45"
+                className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm"
+              />
+            </div>
+          </div>
+          <p className="text-[11px] text-neutral-500">
+            Played from the lineup soundboard when you step up to bat! Leave Start From blank to start at 0:00.
+          </p>
+          {previewingWalkup && extractYouTubeVideoId(walkupSongUrl) && (
+            <div className="aspect-video max-h-48 w-full overflow-hidden rounded-lg bg-black border border-neutral-200">
+              <iframe
+                src={buildYouTubeEmbedUrl(
+                  extractYouTubeVideoId(walkupSongUrl)!,
+                  parseStartTimeSeconds(walkupSongStartInput),
+                  true
+                )}
+                title="Walk-up song preview"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                className="w-full h-full border-0"
+              />
+            </div>
+          )}
         </div>
 
         <div className="pt-2 border-t border-neutral-100 space-y-2">

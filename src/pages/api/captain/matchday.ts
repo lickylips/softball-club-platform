@@ -24,7 +24,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
     db
       .prepare(
         `SELECT id, display_name, first_name, last_name, jersey_number, gender, ball_size, preferred_positions,
-                email, phone, nok_name, nok_relationship, nok_phone, medical_notes, is_captain, is_co_captain
+                email, phone, nok_name, nok_relationship, nok_phone, medical_notes, is_captain, is_co_captain,
+                walkup_song_url, walkup_song_start
          FROM players
          WHERE is_active = 1
          ORDER BY display_name ASC`

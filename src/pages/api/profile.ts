@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { SESSION_COOKIE_NAME, sha256Hex } from '../../lib/auth';
+import { extractYouTubeVideoId, parseStartTimeSeconds } from '../../lib/youtube';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -18,6 +19,7 @@ export const GET: APIRoute = async ({ locals }) => {
     .prepare(
       `SELECT id, slug, first_name, last_name, display_name, email, phone,
               jersey_number, ball_size, gender, preferred_positions, bio_markdown,
+              walkup_song_url, walkup_song_start,
               hide_stats, hide_games, hide_bio,
               nok_name, nok_relationship, nok_phone, medical_notes,
               is_captain, is_co_captain, is_admin, committee_position
@@ -90,6 +92,8 @@ export const POST: APIRoute = async ({ locals, request, cookies }) => {
     gender?: '' | 'M' | 'F';
     preferred_positions?: string;
     bio_markdown?: string;
+    walkup_song_url?: string;
+    walkup_song_start?: string | number;
     hide_stats?: number | boolean;
     hide_games?: number | boolean;
     hide_bio?: number | boolean;
@@ -136,6 +140,16 @@ export const POST: APIRoute = async ({ locals, request, cookies }) => {
 
   const ballSize = body.ball_size === '11' || body.ball_size === '12' ? body.ball_size : '';
   const gender = body.gender === 'M' || body.gender === 'F' ? body.gender : '';
+  const walkupUrl = (body.walkup_song_url || '').trim().slice(0, 300);
+  if (walkupUrl && !extractYouTubeVideoId(walkupUrl)) {
+    return new Response(
+      JSON.stringify({
+        error: 'Walk-up song must be a valid YouTube link (e.g. https://youtu.be/... or https://www.youtube.com/watch?v=...).',
+      }),
+      { status: 400, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+  const walkupStart = walkupUrl ? parseStartTimeSeconds(body.walkup_song_start) : 0;
 
   await db
     .prepare(
@@ -150,14 +164,16 @@ export const POST: APIRoute = async ({ locals, request, cookies }) => {
            gender = ?8,
            preferred_positions = ?9,
            bio_markdown = ?10,
-           hide_stats = ?11,
-           hide_games = ?12,
-           hide_bio = ?13,
-           nok_name = ?14,
-           nok_relationship = ?15,
-           nok_phone = ?16,
-           medical_notes = ?17
-       WHERE id = ?18`
+           walkup_song_url = ?11,
+           walkup_song_start = ?12,
+           hide_stats = ?13,
+           hide_games = ?14,
+           hide_bio = ?15,
+           nok_name = ?16,
+           nok_relationship = ?17,
+           nok_phone = ?18,
+           medical_notes = ?19
+       WHERE id = ?20`
     )
     .bind(
       firstName,
@@ -170,6 +186,8 @@ export const POST: APIRoute = async ({ locals, request, cookies }) => {
       gender,
       (body.preferred_positions || '').trim().slice(0, 120),
       (body.bio_markdown || '').slice(0, 1500),
+      walkupUrl,
+      walkupStart,
       body.hide_stats ? 1 : 0,
       body.hide_games ? 1 : 0,
       body.hide_bio ? 1 : 0,
