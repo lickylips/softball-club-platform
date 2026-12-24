@@ -5,13 +5,17 @@ import {
   CloudOff,
   FileSpreadsheet,
   Flag,
+  Music,
+  Play,
   RefreshCw,
   RotateCcw,
   SkipForward,
+  Square,
   Trash2,
   Tv,
   UserPlus,
   Users,
+  Volume2,
   Zap,
 } from 'lucide-react';
 import {
@@ -23,6 +27,7 @@ import {
   type ScorecardState,
 } from '../lib/scorekeeperEngine';
 import { clubConfig } from '../lib/clubConfig';
+import { buildYouTubeEmbedUrl, extractYouTubeVideoId, formatStartTime } from '../lib/youtube';
 import System17ScorecardSvg from './System17ScorecardSvg';
 
 interface ScorekeeperEvent {
@@ -44,6 +49,8 @@ interface RosterPlayer {
   display_name: string;
   jersey_number: string;
   ball_size: string;
+  walkup_song_url?: string;
+  walkup_song_start?: number;
 }
 
 interface Props {
@@ -88,6 +95,56 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
   const [showSubBox, setShowSubBox] = useState(false);
   const [subSlotIdx, setSubSlotIdx] = useState(0);
   const [subPlayerId, setSubPlayerId] = useState('');
+
+  // Walk-up song playback state (20s auto-stop)
+  const [walkupPlaying, setWalkupPlaying] = useState<{
+    playerId: number;
+    displayName: string;
+    videoId: string;
+    startSec: number;
+    nonce: number;
+  } | null>(null);
+  const [walkupRemaining, setWalkupRemaining] = useState<number | null>(null);
+  const walkupTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopWalkup = () => {
+    if (walkupTimerRef.current) {
+      clearInterval(walkupTimerRef.current);
+      walkupTimerRef.current = null;
+    }
+    setWalkupPlaying(null);
+    setWalkupRemaining(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (walkupTimerRef.current) clearInterval(walkupTimerRef.current);
+    };
+  }, []);
+
+  const playWalkupForBatter = (playerId: number, displayName: string, videoId: string, startSec: number) => {
+    if (walkupTimerRef.current) {
+      clearInterval(walkupTimerRef.current);
+      walkupTimerRef.current = null;
+    }
+    setWalkupPlaying((prev) => ({
+      playerId,
+      displayName,
+      videoId,
+      startSec,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+    let left = 20;
+    setWalkupRemaining(left);
+    walkupTimerRef.current = setInterval(() => {
+      left -= 1;
+      if (left <= 0) {
+        stopWalkup();
+      } else {
+        setWalkupRemaining(left);
+      }
+    }, 1000);
+  };
 
   const flash = (msg: string) => {
     setNotice(msg);
@@ -471,6 +528,19 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
       ? replayed.ourBoxRows.find((r) => r.player_id === currentBatter.player_id)
       : null;
 
+  const currentBatterPlayer =
+    replayed?.battingSide === 'us' && currentBatter?.player_id
+      ? players.find((p) => p.id === currentBatter.player_id) || null
+      : null;
+  const currentBatterWalkupId = extractYouTubeVideoId(currentBatterPlayer?.walkup_song_url || '');
+  const currentBatterWalkupStart = Math.max(
+    0,
+    Math.floor(Number(currentBatterPlayer?.walkup_song_start) || 0)
+  );
+  const isCurrentBatterWalkupPlaying = Boolean(
+    walkupPlaying && currentBatter?.player_id && walkupPlaying.playerId === currentBatter.player_id
+  );
+
   return (
     <div className="space-y-4">
       {/* Top Match Bar */}
@@ -675,6 +745,99 @@ export default function LiveScorekeeperApp({ initialEventId, userEmail }: Props)
                     </div>
                   )}
                 </div>
+
+                {/* Play Walk-Up Song Button & Mini Player */}
+                {(currentBatterWalkupId || walkupPlaying) && (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {currentBatterWalkupId && currentBatter && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            isCurrentBatterWalkupPlaying
+                              ? stopWalkup()
+                              : playWalkupForBatter(
+                                  currentBatter.player_id,
+                                  currentBatter.display_name,
+                                  currentBatterWalkupId,
+                                  currentBatterWalkupStart
+                                )
+                          }
+                          className={`touch-target flex-1 px-3 py-2 rounded-lg text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm transition ${
+                            isCurrentBatterWalkupPlaying
+                              ? 'bg-red-600 text-white hover:bg-red-700'
+                              : 'text-white hover:opacity-95'
+                          }`}
+                          style={
+                            !isCurrentBatterWalkupPlaying
+                              ? { backgroundColor: 'var(--club-primary)' }
+                              : undefined
+                          }
+                        >
+                          {isCurrentBatterWalkupPlaying ? (
+                            <>
+                              <Square size={13} fill="currentColor" /> Stop Walk-Up
+                              {walkupRemaining !== null ? ` (${walkupRemaining}s)` : ''}
+                            </>
+                          ) : (
+                            <>
+                              <Music size={14} />
+                              <Play size={12} fill="currentColor" /> Play Walk-Up
+                              {currentBatterWalkupStart > 0
+                                ? ` (${formatStartTime(currentBatterWalkupStart)})`
+                                : ''}
+                            </>
+                          )}
+                        </button>
+                      )}
+                      {walkupPlaying && !isCurrentBatterWalkupPlaying && (
+                        <button
+                          type="button"
+                          onClick={stopWalkup}
+                          className="touch-target px-3 py-2 rounded-lg bg-red-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 hover:bg-red-700"
+                        >
+                          <Square size={12} fill="currentColor" /> Stop {walkupPlaying.displayName}
+                          {walkupRemaining !== null ? ` (${walkupRemaining}s)` : ''}
+                        </button>
+                      )}
+                    </div>
+
+                    {walkupPlaying && (
+                      <div
+                        className="rounded-lg border-2 bg-neutral-950 p-2 text-white space-y-1.5"
+                        style={{ borderColor: 'var(--club-accent)' }}
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-bold">
+                          <span className="inline-flex items-center gap-1.5 truncate">
+                            <Volume2 size={13} style={{ color: 'var(--club-accent)' }} />
+                            Now Playing: {walkupPlaying.displayName}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={stopWalkup}
+                            className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold hover:bg-red-700"
+                          >
+                            Stop
+                          </button>
+                        </div>
+                        <div className="aspect-video max-h-36 w-full overflow-hidden rounded bg-black">
+                          <iframe
+                            key={`${walkupPlaying.playerId}-${walkupPlaying.nonce}`}
+                            src={buildYouTubeEmbedUrl(
+                              walkupPlaying.videoId,
+                              walkupPlaying.startSec,
+                              true
+                            )}
+                            title={`Walk-up song for ${walkupPlaying.displayName}`}
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                            className="w-full h-full border-0"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Interactive Mini-Diamond (Tap occupied base to override/advance/score/out) */}
                 <div className="relative">

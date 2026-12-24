@@ -69,3 +69,9 @@ You can overlay live game graphics (scores, inning, outs, Balls & Strikes count,
 2. Pick your **Layout** (**Scorebug** or **Bottom Bar**), **Corner**, and whether to **Show Defense Diamond** when your team is fielding.
 3. Click **Copy Stream URL** to copy the clean transparent overlay URL (without `preview=1`).
 4. On your tripod camera phone, open a mobile streaming app that supports transparent Web/URL overlays (such as **PRISM Live Studio**, **Larix Broadcaster**, or **Streamlabs Mobile**) or **OBS Studio** on a laptop, paste the URL as a Web Overlay, and go live. Every tap in `/scorekeeper` updates the video stream automatically within 2 to 3 seconds.
+
+---
+
+## Play Walk-Up Song (Live Batter Trigger)
+
+When your team is batting and the current batter (**Now Batting**) has saved a YouTube walk-up song in `/profile`, a **Play Walk-Up** button appears directly below their name on the scoring pad. Tap it to launch their clip from their chosen start timestamp (auto-stops after 20 seconds, or tap **Stop Walk-Up** anytime).
